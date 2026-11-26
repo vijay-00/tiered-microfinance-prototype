@@ -20,7 +20,7 @@ import {
   type RepaymentCapacity,
 } from '@/domain/origination';
 import { needsFieldVisit } from '@/domain/machines';
-import { can } from '@/domain/permissions';
+import { can, canOnFederationBook } from '@/domain/permissions';
 import { DocumentList } from '@/components/Documents';
 import { Pill } from '@/features/apex/glass';
 import { VisitSummary } from '@/features/visits/VisitSummary';
@@ -30,7 +30,7 @@ import { formatDate } from '@/lib/format';
 import { percent, PURPOSE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser, selectRoleInfo } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 
 export function ApplicationDetailPage() {
   const { applicationId = '' } = useParams();
@@ -38,12 +38,10 @@ export function ApplicationDetailPage() {
   const policy = useAppStore((s) => s.world.policy);
   const users = useAppStore((s) => s.world.users);
   const version = useAppStore((s) => s.world.eventCount);
-  const apex = useAppStore(selectRoleInfo).tier === 'apex';
-  // The federation sees what was addressed to it, and only that.
-  const exists = useAppStore((s) => {
-    const found = s.world.applications.find((a) => a.id === applicationId);
-    return apex ? found?.route === 'FEDERATION' : found?.societyId === user.societyId;
-  });
+  // The federation sees its own direct members' applications, as a society sees its members'.
+  const direct = useAppStore(selectOnFederationBook);
+  const bookId = useAppStore(selectBookSocietyId);
+  const exists = useAppStore((s) => s.world.applications.find((a) => a.id === applicationId)?.societyId === bookId);
   const repositories = useRepositories();
   const { data, error } = useQuery(`application:${applicationId}:${version}`, () =>
     exists ? repositories.applications.getDetail(applicationId) : Promise.reject(new Error('missing')),
@@ -55,9 +53,9 @@ export function ApplicationDetailPage() {
         title="Application not found"
         description={
           <>
-            There is no application {applicationId} {apex ? 'addressed to the federation' : 'in this society'}.{' '}
-            <Link to={apex ? '/apex/requests' : '/applications'} className="text-primary underline">
-              {apex ? 'Back to funding requests' : 'Back to applications'}
+            There is no application {applicationId} {direct ? "from the federation's direct members" : 'in this society'}.{' '}
+            <Link to="/applications" className="text-primary underline">
+              Back to applications
             </Link>
             .
           </>
@@ -71,15 +69,14 @@ export function ApplicationDetailPage() {
   const { row, member } = data;
   const application = row.application;
   const visitNeeded = needsFieldVisit(application.purpose, policy);
-  // What a member addressed to the federation is the federation's to decide.
-  const toFederation = application.route === 'FEDERATION';
-  const mayAppraise = can(user.role, toFederation ? 'REVIEW_POOL' : 'APPRAISE_APPLICATION');
-  const mayDecide = can(user.role, toFederation ? 'REVIEW_POOL' : 'DECIDE_APPLICATION');
-  const decider = toFederation ? 'The apex officer' : 'The secretary';
+  // On its own book the federation is the society: its apex officer appraises and decides.
+  const mayAppraise = direct ? canOnFederationBook(user.role, 'APPRAISE_APPLICATION') : can(user.role, 'APPRAISE_APPLICATION');
+  const mayDecide = direct ? canOnFederationBook(user.role, 'DECIDE_APPLICATION') : can(user.role, 'DECIDE_APPLICATION');
+  const decider = direct ? 'The apex officer' : 'The secretary';
   return (
     <>
       <Breadcrumb
-        items={[apex ? { label: 'Funding requests', to: '/apex/requests' } : { label: 'Applications', to: '/applications' }, { label: application.id }]}
+        items={[{ label: direct ? "Direct members' applications" : 'Applications', to: '/applications' }, { label: application.id }]}
       />
       <PageHeader
         title={row.memberName}
@@ -96,9 +93,7 @@ export function ApplicationDetailPage() {
           { label: 'Internal score', value: member.internalScore },
           {
             label: 'Member',
-            value: apex ? (
-              member.membershipNo
-            ) : (
+            value: (
               <Link to={`/members/${member.id}`} className="hover:underline">
                 {member.membershipNo}
               </Link>
@@ -111,9 +106,9 @@ export function ApplicationDetailPage() {
         <section className="g-card g-blur flex flex-col gap-3 g-s6" aria-label="Documents">
           <div className="g-cardhead">
             <span className="g-strong">Documents</span>
-            {application.route === 'FEDERATION' ? (
+            {direct ? (
               <Pill tone="accent" icon={<Landmark aria-hidden />}>
-                Addressed to the federation
+                Federation member
               </Pill>
             ) : null}
           </div>
@@ -152,12 +147,12 @@ export function ApplicationDetailPage() {
           <AppraisalSummary detail={data} />
           {row.stage === 'AWAITING_DECISION' ? (
             mayDecide ? (
-              <DecisionForm detail={data} user={user} />
+              <DecisionForm detail={data} user={user} direct={direct} />
             ) : (
               <Notice>{decider} decides it next.</Notice>
             )
           ) : (
-            <DecisionSummary detail={data} apex={apex} />
+            <DecisionSummary detail={data} direct={direct} />
           )}
         </div>
       )}
@@ -323,6 +318,54 @@ function AppraisalForm({ detail }: { detail: ApplicationDetail }) {
   );
 }
 
+/**
+ * The federation paying out an approved loan to one of its own members, from
+ * the funds it set aside for direct lending: no batch, no drawdown.
+ */
+function PayOutPanel({ applicationId }: { applicationId: string }) {
+  const repositories = useRepositories();
+  const navigate = useNavigate();
+  const version = useAppStore((s) => s.world.eventCount);
+  const { data: plan } = useQuery(`payout:${applicationId}:${version}`, () => repositories.applications.getPayout(applicationId));
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  if (!plan) return null;
+  const short = plan.amount > plan.available;
+
+  async function payOut() {
+    if (!plan) return;
+    setPending(true);
+    setError(undefined);
+    const result = await repositories.applications.payOut({ applicationId, firstDueOn: plan.firstDueOn });
+    setPending(false);
+    if (!result.ok) setError(result.error);
+    else navigate(`/loans/${result.loanId}`);
+  }
+
+  return (
+    <div role="region" aria-label="Pay out" className="space-y-3 rounded-md border p-3">
+      <p className="text-sm">
+        Pay <strong><MoneyText paise={plan.amount} /></strong> to {plan.memberName} from the federation&apos;s own funds.
+        The first instalment{plan.emi !== undefined ? <> of about <MoneyText paise={plan.emi} /></> : null} falls due on{' '}
+        {formatDate(plan.firstDueOn)}, and on the 1st of every month after.
+      </p>
+      <p className={cn('text-xs', short ? 'text-bad' : 'text-muted-foreground')}>
+        <MoneyText paise={plan.available} /> is set aside for direct lending and not yet lent.
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button onClick={() => void payOut()} disabled={pending || short}>
+          {pending ? 'Paying out…' : <>Pay out <MoneyText paise={plan.amount} /></>}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function AppraisalSummary({ detail }: { detail: ApplicationDetail }) {
   const appraisal = detail.row.application.appraisal;
   if (!appraisal) return null;
@@ -357,9 +400,8 @@ function AppraisalSummary({ detail }: { detail: ApplicationDetail }) {
   );
 }
 
-function DecisionForm({ detail, user }: { detail: ApplicationDetail; user: User }) {
+function DecisionForm({ detail, user, direct }: { detail: ApplicationDetail; user: User; direct: boolean }) {
   const repositories = useRepositories();
-  const navigate = useNavigate();
   const policy = useAppStore((s) => s.world.policy);
   const clock = useAppStore((s) => s.world.clock);
   const application = detail.row.application;
@@ -390,7 +432,8 @@ function DecisionForm({ detail, user }: { detail: ApplicationDetail; user: User 
   const reasonError = !approving && !reason.trim() ? 'Say why, for the member and the file.' : undefined;
   const atStake = approving ? (amount ?? 0) : application.requestedAmount;
   const authority = approvalAuthority(atStake, policy);
-  const blocked = application.route !== 'FEDERATION' && authority === 'SECRETARY' && user.role !== 'SECRETARY';
+  // The apex officer decides for the federation whatever the amount.
+  const blocked = !direct && authority === 'SECRETARY' && user.role !== 'SECRETARY';
   const quote =
     approving && amount !== undefined && !amountError ? quoteLoan(amount, tenure, policy.retailRateBps, clock) : undefined;
   const capacity =
@@ -410,8 +453,6 @@ function DecisionForm({ detail, user }: { detail: ApplicationDetail; user: User 
     });
     setPending(false);
     if (!result.ok) setError(result.error);
-    // Approved, the federation goes straight on to set the terms and sanction.
-    else if (result.poolId) navigate(`/apex/requests/${result.poolId}`);
   }
 
   return (
@@ -522,7 +563,8 @@ function DecisionForm({ detail, user }: { detail: ApplicationDetail; user: User 
   );
 }
 
-function DecisionSummary({ detail, apex }: { detail: ApplicationDetail; apex: boolean }) {
+function DecisionSummary({ detail, direct }: { detail: ApplicationDetail; direct: boolean }) {
+  const user = useAppStore(selectCurrentUser);
   const application = detail.row.application;
   const decision = application.decision;
   if (!decision) return null;
@@ -552,11 +594,17 @@ function DecisionSummary({ detail, apex }: { detail: ApplicationDetail; apex: bo
         {detail.pool ? (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             In batch{' '}
-            <Link to={apex ? `/apex/requests/${detail.pool.id}` : `/pools/${detail.pool.id}`} className="font-medium hover:underline">
+            <Link to={`/pools/${detail.pool.id}`} className="font-medium hover:underline">
               {detail.pool.reference}
             </Link>
             <PoolStatusBadge status={detail.pool.status} />
           </p>
+        ) : approved && detail.row.stage === 'READY_TO_POOL' && direct ? (
+          canOnFederationBook(user.role, 'DISBURSE') ? (
+            <PayOutPanel applicationId={application.id} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Waiting for the apex officer to pay it out from the federation&apos;s funds.</p>
+          )
         ) : approved && detail.row.stage === 'READY_TO_POOL' ? (
           <p className="text-sm text-muted-foreground">
             Waiting to be batched.{' '}
@@ -568,13 +616,9 @@ function DecisionSummary({ detail, apex }: { detail: ApplicationDetail; apex: bo
         {detail.row.loanId ? (
           <p className="text-sm">
             Disbursed as{' '}
-            {apex ? (
-              detail.row.loanId
-            ) : (
-              <Link to={`/loans/${detail.row.loanId}`} className="font-medium hover:underline">
-                {detail.row.loanId}
-              </Link>
-            )}
+            <Link to={`/loans/${detail.row.loanId}`} className="font-medium hover:underline">
+              {detail.row.loanId}
+            </Link>
             .
           </p>
         ) : null}

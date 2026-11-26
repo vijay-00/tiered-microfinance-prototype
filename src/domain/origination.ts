@@ -4,6 +4,9 @@ import { approvalAuthority, needsFieldVisit, poolReadiness, type ApprovalAuthori
 import { formatPaise, mulRate, sum } from './money';
 import { trancheSummaries, type TrancheSummary } from './servicing';
 import type { Bps, ID, ISODate, Loan, LoanApplication, LoanPurpose, Member, Paise, Pool, Society, Tranche } from './types';
+import { isFederationBook } from './types';
+import { ACCOUNTS } from './ledger';
+import { accountBalances } from './statements';
 import {
   memberExposure,
   memberOf,
@@ -123,9 +126,7 @@ export function memberProfile(state: WorldState, memberId: ID): MemberProfile {
         : headroom < state.policy.minTicket
           ? { ok: false, reason: 'Borrowing is already at the limit per member.' }
           : { ok: true };
-  // Addressed to the federation, the society meets it once it is a loan.
-  const shown = applications.filter((a) => a.route !== 'FEDERATION' || a.status === 'DISBURSED');
-  return { member, exposure, headroom, loans, applications: shown, canApply };
+  return { member, exposure, headroom, loans, applications, canApply };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,8 +211,6 @@ export function applicationQueue(state: WorldState, societyId: ID): ApplicationQ
   const queue = Object.fromEntries(STAGE_ORDER.map((s) => [s, [] as ApplicationRow[]])) as ApplicationQueue;
   for (const application of state.applications) {
     if (application.societyId !== societyId) continue;
-    // Addressed to the federation: the society meets it once it is a loan.
-    if (application.route === 'FEDERATION' && application.status !== 'DISBURSED') continue;
     const row = applicationRow(state, application);
     queue[row.stage].push(row);
   }
@@ -350,8 +349,6 @@ export interface PoolRow {
 export function poolList(state: WorldState, societyId: ID): PoolRow[] {
   return state.pools
     .filter((p) => p.societyId === societyId)
-    // The federation's own review of a direct request is not the society's yet.
-    .filter((p) => !((p.status === 'SUBMITTED' || p.status === 'UNDER_APEX_REVIEW' || p.status === 'DECLINED') && isDirect(state, p)))
     .map((pool) => ({
       pool,
       members: pool.applicationIds.length,
@@ -376,7 +373,6 @@ export function poolBuilder(state: WorldState, societyId: ID, poolId?: ID): Pool
       (a) =>
         a.societyId === societyId &&
         a.status === 'APPROVED' &&
-        a.route !== 'FEDERATION' &&
         (a.poolId === undefined || (pool !== undefined && a.poolId === pool.id)),
     )
     .map((a) => applicationRow(state, a))
@@ -537,12 +533,6 @@ export interface FundingRequest {
   readonly society: Society;
   readonly members: number;
   readonly waitingDays: number;
-  /** A member asked for the federation directly, so it came up on its own. */
-  readonly direct: boolean;
-}
-
-export function isDirect(state: WorldState, pool: Pool): boolean {
-  return state.applications.some((a) => pool.applicationIds.includes(a.id) && a.route === 'FEDERATION');
 }
 
 /** Pools submitted to the federation and not yet decided, oldest first. */
@@ -554,27 +544,35 @@ export function fundingRequests(state: WorldState): FundingRequest[] {
       society: societyOf(state, pool.societyId),
       members: pool.applicationIds.length,
       waitingDays: pool.submittedOn ? Math.max(0, daysBetween(pool.submittedOn, state.clock)) : 0,
-      direct: isDirect(state, pool),
     }))
     .sort((a, b) => b.waitingDays - a.waitingDays);
 }
 
-/** Applications a member addressed to the federation, for it to appraise and decide. */
+/**
+ * An application from one of the federation's own direct members, still with
+ * the federation to appraise, decide or pay out.
+ */
 export interface DirectApplication {
   readonly application: LoanApplication;
   readonly memberName: string;
-  readonly society: Society;
+  readonly stage: ApplicationStage;
   /** The field officer has still to visit. */
   readonly awaitingVisit: boolean;
 }
 
 export function directApplications(state: WorldState): DirectApplication[] {
+  const book = state.societies.find((s) => isFederationBook(s));
+  if (!book) return [];
   return state.applications
-    .filter((a) => a.route === 'FEDERATION' && !a.poolId && (a.status === 'SUBMITTED' || a.status === 'UNDER_APPRAISAL'))
+    .filter(
+      (a) =>
+        a.societyId === book.id && (a.status === 'SUBMITTED' || a.status === 'UNDER_APPRAISAL' || a.status === 'APPROVED'),
+    )
+    .sort((a, b) => compareISO(a.appliedOn, b.appliedOn))
     .map((application) => ({
       application,
       memberName: state.members.find((m) => m.id === application.memberId)?.name ?? application.memberId,
-      society: societyOf(state, application.societyId),
+      stage: stageOf(application),
       awaitingVisit: needsFieldVisit(application.purpose, state.policy) && !application.fieldVisit,
     }));
 }
@@ -621,7 +619,8 @@ export interface SocietyRow {
 }
 
 export function apexSocieties(state: WorldState): SocietyRow[] {
-  return state.societies.map((society) => ({
+  // The federation's own book of direct members is not a society that borrows from it.
+  return state.societies.filter((s) => !isFederationBook(s)).map((society) => ({
     society,
     track: societyTrackRecord(state, society.id),
     awaitingReview: state.pools.filter(
@@ -742,6 +741,38 @@ export function disbursementPlan(state: WorldState, trancheId: ID): Disbursement
             sanctioned: tranche.sanctionedAmount,
           }
         : undefined,
+  };
+}
+
+/**
+ * Paying out an approved loan to one of the federation's own members: from
+ * the funds it set aside for direct lending, with no batch or tranche, the
+ * first instalment on the 1st like every other loan.
+ */
+export interface DirectPayoutPlan {
+  readonly application: LoanApplication;
+  readonly memberName: string;
+  readonly amount: Paise;
+  readonly tenureMonths: number;
+  /** Set aside for direct lending and not yet lent. */
+  readonly available: Paise;
+  readonly firstDueOn: ISODate;
+  readonly emi: Paise | undefined;
+}
+
+export function directPayoutPlan(state: WorldState, applicationId: ID): DirectPayoutPlan | undefined {
+  const application = state.applications.find((a) => a.id === applicationId);
+  if (!application || application.status !== 'APPROVED' || application.decision?.outcome !== 'APPROVED') return undefined;
+  if (!isFederationBook(state.societies.find((s) => s.id === application.societyId))) return undefined;
+  const { sanctionedAmount: amount, tenureMonths, rateBps } = application.decision;
+  return {
+    application,
+    memberName: memberOf(state, application.memberId).name,
+    amount,
+    tenureMonths,
+    available: accountBalances(state.journals[application.societyId] ?? []).get(ACCOUNTS.CASH)?.balance ?? 0,
+    firstDueOn: firstCollectionDay(state.clock),
+    emi: quoteLoan(amount, tenureMonths, rateBps, state.clock)?.emi,
   };
 }
 

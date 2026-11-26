@@ -7,7 +7,7 @@ import { Field, Input, NativeSelect } from '@/components/ui/form';
 import { formatBps, formatPaise, parseRupees } from '@/domain/money';
 import { formatTenure, maxTenureMonths, needsFieldVisit, tenureChoices } from '@/domain/machines';
 import { quoteLoan } from '@/domain/origination';
-import { loanTypes, type ApplicationRoute, type AttachedDocument, type LoanPurpose } from '@/domain/types';
+import { isFederationBook, loanTypes, type AttachedDocument, type LoanPurpose } from '@/domain/types';
 import { Money, PageHead } from '@/features/apex/glass';
 import { PURPOSE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
@@ -20,7 +20,9 @@ const REQUIRED_DOCUMENTS = ['Aadhaar card', 'PAN card', 'Bank passbook', 'Income
 /**
  * A member applies for themselves. The instalment is worked out as they type,
  * by the same schedule generator that will build the real loan; the
- * application then joins the society's queue for the secretary.
+ * application then joins their lender's queue: the society's, for the
+ * secretary, or, for a member of the federation itself, the federation's, for
+ * the apex officer. A member applies only to their own lender.
  */
 export function MemberApplyPage() {
   const user = useAppStore(selectCurrentUser);
@@ -38,9 +40,11 @@ export function MemberApplyPage() {
   const [amountText, setAmountText] = useState('');
   const [tenure, setTenure] = useState(12);
   const [purpose, setPurpose] = useState<LoanPurpose>('CONSTRUCTION');
-  const [route, setRoute] = useState<ApplicationRoute>('SOCIETY');
   const [documents, setDocuments] = useState<AttachedDocument[]>([]);
   const federation = useAppStore((s) => s.world.federation);
+  // A member of the federation itself borrows from the federation, which acts as their society.
+  const direct = isFederationBook(society);
+  const lender = direct ? 'the federation' : 'the society';
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -70,7 +74,7 @@ export function MemberApplyPage() {
     if (amountError || amount === undefined || documentsMissing) return;
     setPending(true);
     setError(undefined);
-    const result = await repositories.applications.submit({ memberId, requestedAmount: amount, requestedTenureMonths: tenure, purpose, route, documents });
+    const result = await repositories.applications.submit({ memberId, requestedAmount: amount, requestedTenureMonths: tenure, purpose, documents });
     setPending(false);
     if (result.ok) navigate('/me', { state: { applied: result.applicationId } });
     else setError(result.error);
@@ -80,14 +84,14 @@ export function MemberApplyPage() {
     <>
       <PageHead
         title="Apply for a loan"
-        sub={`${society?.name ?? 'Your society'} lends at ${formatBps(policy.retailRateBps)} a year on the reducing balance.`}
+        sub={`${direct ? federation.name : society?.name ?? 'Your society'} lends at ${formatBps(policy.retailRateBps)} a year on the reducing balance.`}
       />
       {open ? (
         <section className="g-card g-blur" aria-label="Application in progress">
           <p className="g-callout info m-0">
             <Info aria-hidden />
             <span>
-              Your application for <Money paise={open.requestedAmount} /> is already with the society. You can apply again once it is decided.{' '}
+              Your application for <Money paise={open.requestedAmount} /> is already with {lender}. You can apply again once it is decided.{' '}
               <Link to="/me" className="font-semibold underline">
                 See where it stands
               </Link>
@@ -105,18 +109,17 @@ export function MemberApplyPage() {
               }}
             >
               <div className="g-field">
-                <span className="g-lbl">Apply to</span>
-                <div className="g-routes" role="radiogroup" aria-label="Apply to">
-                  <button type="button" role="radio" aria-checked={route === 'SOCIETY'} className="g-route" onClick={() => setRoute('SOCIETY')}>
-                    <Users aria-hidden />
-                    <b>My society</b>
-                    <small>{society?.name}. Goes for funding in a batch with other members.</small>
-                  </button>
-                  <button type="button" role="radio" aria-checked={route === 'FEDERATION'} className="g-route" onClick={() => setRoute('FEDERATION')}>
-                    <Landmark aria-hidden />
-                    <b>The federation</b>
-                    <small>{federation.name}. The federation decides, and your society pays it out and collects the EMIs.</small>
-                  </button>
+                <span className="g-lbl">Lender</span>
+                <div className="g-routes">
+                  <div className="g-route" style={{ cursor: 'default' }} aria-label={`Lender: ${direct ? federation.name : society?.name ?? 'your society'}`}>
+                    {direct ? <Landmark aria-hidden /> : <Users aria-hidden />}
+                    <b>{direct ? 'The federation' : 'My society'}</b>
+                    <small>
+                      {direct
+                        ? `${federation.name}. You are a member of the federation itself: it decides, pays out from its own funds and collects the EMIs.`
+                        : `${society?.name}. The society decides, and the loan goes for funding in a batch with other members.`}
+                    </small>
+                  </div>
                 </div>
               </div>
               <Field
@@ -175,7 +178,7 @@ export function MemberApplyPage() {
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: 'var(--g-line2)' }}>
-                <span className="g-sub m-0">{visitNeeded ? 'The field officer will visit you next.' : 'The society will appraise it next.'}</span>
+                <span className="g-sub m-0">{visitNeeded ? 'The field officer will visit you next.' : direct ? 'The federation will appraise it next.' : 'The society will appraise it next.'}</span>
                 <button type="submit" className="g-btn pri" disabled={pending}>
                   <Check aria-hidden /> {pending ? 'Sending…' : 'Send application'}
                 </button>

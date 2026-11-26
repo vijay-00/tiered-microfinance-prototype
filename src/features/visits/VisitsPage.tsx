@@ -62,9 +62,9 @@ function Row({ row }: { row: VisitRow }) {
       <div className="t">
         <b>
           {row.memberName}
-          {row.route === 'FEDERATION' ? (
+          {row.lender === 'FEDERATION' ? (
             <Pill tone="accent" icon={<Landmark aria-hidden />}>
-              To the federation
+              Federation member
             </Pill>
           ) : null}
         </b>

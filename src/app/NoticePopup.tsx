@@ -1,4 +1,5 @@
 import { BadgeCheck, Banknote, CircleX, FileText, Landmark, MapPin, Smartphone } from 'lucide-react';
+import { useAutoTour } from '@/features/demo/AutoTour';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -17,7 +18,7 @@ import { useAppStore } from '@/store/context';
  * history, not news, so it never pops up.
  */
 
-interface Copy {
+export interface Copy {
   title: string;
   body: string;
   action: string;
@@ -27,7 +28,8 @@ interface Copy {
   tone: 'accent' | 'good' | 'bad';
 }
 
-function copyFor(n: Notice): Copy {
+/** The words, icon and action of a pop-up. The automatic tour shows the same, without the dialog. */
+export function copyFor(n: Notice): Copy {
   if (n.kind === 'PAYMENT') return paymentCopy(n);
   return 'poolId' in n ? poolCopy(n) : applicationCopy(n);
 }
@@ -102,13 +104,14 @@ function poolCopy(n: PoolNotice): Copy {
 
 function applicationCopy(n: ApplicationNotice): Copy {
   const loan = `a ${formatPaise(n.amount)} ${PURPOSE_LABEL[n.purpose]} over ${formatTenure(n.tenureMonths)}`;
-  const toFederation = n.route === 'FEDERATION';
+  const toFederation = n.lender === 'FEDERATION';
   const decider = toFederation ? 'federation' : 'society';
+  const who = toFederation ? `${n.memberName}, a member of the federation itself,` : n.memberName;
   switch (n.kind) {
     case 'VISIT_DUE':
       return {
         title: 'New loan proposal',
-        body: `${n.memberName} has applied for ${loan}. Visit the member, capture the location and upload any documents.`,
+        body: `${who} has applied for ${loan}. Visit the member, capture the location and upload any documents.`,
         action: 'Start the visit',
         to: `/visits/${n.applicationId}`,
         later: 'Later',
@@ -120,27 +123,15 @@ function applicationCopy(n: ApplicationNotice): Copy {
         title: 'Field visit done',
         body: `The field officer has visited ${n.memberName} about ${loan}. It is ready for your appraisal.`,
         action: 'Open the proposal',
-        to: toFederation ? `/apex/direct/${n.applicationId}` : `/applications/${n.applicationId}`,
+        to: `/applications/${n.applicationId}`,
         later: 'Later',
         icon: MapPin,
-        tone: 'accent',
-      };
-    case 'DIRECT':
-      return {
-        title: 'A member applied to the federation',
-        body: n.awaitingVisit
-          ? `${n.memberName} asked the federation for ${loan}. The field officer visits first, then it is yours to appraise and decide.`
-          : `${n.memberName} asked the federation for ${loan}. It is waiting for your appraisal.`,
-        action: 'Open the proposal',
-        to: `/apex/direct/${n.applicationId}`,
-        later: 'Later',
-        icon: Landmark,
         tone: 'accent',
       };
     case 'PROPOSAL':
       return {
         title: 'New loan proposal',
-        body: `${n.memberName} has applied for ${loan}. It is waiting for your appraisal.`,
+        body: `${who} has applied for ${loan}. It is waiting for your appraisal.`,
         action: 'Open the proposal',
         to: `/applications/${n.applicationId}`,
         later: 'Later',
@@ -188,13 +179,15 @@ export function NoticePopup() {
   const session = useAppStore((s) => s.session);
   const markSeen = useAppStore((s) => s.markSeen);
   const navigate = useNavigate();
+  // The automatic tour tells the room itself; pop-ups would stop it.
+  const touring = useAutoTour().running;
   const pending = useMemo(() => {
     const seen = new Set(session.seen ?? []);
     noticesFor(seedWorld, session.userId).forEach((n) => seen.add(n.key));
     return noticesFor(world, session.userId).filter((n) => !seen.has(n.key));
   }, [world, seedWorld, session]);
   const notice = pending[0];
-  if (!notice) return null;
+  if (!notice || touring) return null;
   const copy = copyFor(notice);
   const Icon = copy.icon;
 

@@ -195,8 +195,9 @@ export const loanSchema = z.object({
   applicationId: idSchema,
   memberId: idSchema,
   societyId: idSchema,
-  poolId: idSchema,
-  trancheId: idSchema,
+  /** Absent on a loan the federation made from its own funds to a direct member. */
+  poolId: idSchema.optional(),
+  trancheId: idSchema.optional(),
   principal: paiseSchema.positive(),
   rateBps: bpsSchema,
   tenureMonths: z.number().int().positive(),
@@ -358,8 +359,20 @@ export const societySchema = z.object({
   /** The most the federation will have sanctioned to this society at once. */
   creditLimit: paiseSchema.positive(),
   openedOn: isoDateSchema,
+  /**
+   * FEDERATION is the federation's own book for the members it lends to
+   * directly: the federation acts as their society. Its apex officer appraises,
+   * decides, pays out and collects, and lends its own funds, with no batch or
+   * tranche between. Absent means an ordinary society.
+   */
+  kind: z.enum(['SOCIETY', 'FEDERATION']).optional(),
 });
 export type Society = z.infer<typeof societySchema>;
+
+/** The federation's own book of direct members, rather than a member society. */
+export function isFederationBook(society: Pick<Society, 'kind'> | undefined): boolean {
+  return society?.kind === 'FEDERATION';
+}
 
 export const userSchema = z.object({
   id: idSchema,
@@ -396,11 +409,6 @@ export const attachedDocumentSchema = z.object({
   size: z.number().int().nonnegative(),
 });
 export type AttachedDocument = z.infer<typeof attachedDocumentSchema>;
-
-/** Where a member points an application. Either way it climbs every rung through the society. */
-export const applicationRoutes = ['SOCIETY', 'FEDERATION'] as const;
-export const applicationRouteSchema = z.enum(applicationRoutes);
-export type ApplicationRoute = z.infer<typeof applicationRouteSchema>;
 
 export const fieldVisitSchema = z.object({
   officerId: idSchema,
@@ -450,7 +458,6 @@ export const loanApplicationSchema = z.object({
   poolId: idSchema.optional(),
   /** Made by the member themselves, rather than taken by the officer or the secretary. */
   selfApplied: z.boolean().optional(),
-  route: applicationRouteSchema.optional(),
   documents: z.array(attachedDocumentSchema).optional(),
   fieldVisit: fieldVisitSchema.optional(),
 });

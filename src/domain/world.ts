@@ -10,6 +10,7 @@ import {
   type WorldTranche,
 } from './invariants';
 import {
+  ACCOUNTS,
   disbursementEntry,
   drawdownEntry,
   openingReservesEntry,
@@ -35,7 +36,7 @@ import {
   needsFieldVisit,
 } from './machines';
 import { formatPaise, sum } from './money';
-import { ACTION_VERBS, APEX_ACTIONS, can, type Action } from './permissions';
+import { ACTION_VERBS, APEX_ACTIONS, can, canOnFederationBook, type Action } from './permissions';
 import {
   computeRemittance,
   loanPosition,
@@ -61,7 +62,6 @@ import {
   type ID,
   type ISODate,
   type JournalEntry,
-  applicationRouteSchema,
   attachedDocumentSchema,
   type LoanApplication,
   type LoanPurpose,
@@ -74,6 +74,8 @@ import {
   type Society,
   type Tranche,
   type User,
+  type Bps,
+  isFederationBook,
 } from './types';
 
 /**
@@ -110,7 +112,6 @@ export const worldEventSchema = z.discriminatedUnion('type', [
     requestedAmount: paiseSchema.positive(),
     requestedTenureMonths: z.number().int().positive(),
     purpose: loanPurposeSchema,
-    route: applicationRouteSchema.optional(),
     documents: z.array(attachedDocumentSchema).optional(),
     recordedBy: idSchema,
   }),
@@ -153,8 +154,6 @@ export const worldEventSchema = z.discriminatedUnion('type', [
     poolId: idSchema,
     reference: z.string().min(1),
     applicationIds: z.array(idSchema),
-    /** The society, when the federation opens this for an application it approved itself. */
-    directFor: idSchema.optional(),
     recordedBy: idSchema,
   }),
   z.object({
@@ -211,7 +210,8 @@ export const worldEventSchema = z.discriminatedUnion('type', [
     on,
     loanId: idSchema,
     applicationId: idSchema,
-    trancheId: idSchema,
+    /** Absent when the federation lends its own funds to one of its direct members. */
+    trancheId: idSchema.optional(),
     firstDueOn: isoDateSchema,
     recordedBy: idSchema,
   }),
@@ -400,6 +400,25 @@ export function trancheOf(state: WorldState, id: ID): TrancheState {
   return state.tranches[id] ?? notFound('tranche', id);
 }
 
+/**
+ * What the funder charges on this loan's balance: the tranche's wholesale
+ * rate, or nothing on a loan the federation made from its own funds, whose
+ * interest is all the federation's.
+ */
+export function wholesaleRateOf(state: WorldState, loan: { trancheId?: ID }): Bps {
+  return loan.trancheId ? trancheOf(state, loan.trancheId).tranche.wholesaleRateBps : 0;
+}
+
+/** The federation's own book of direct members, if it keeps one. */
+export function federationBookOf(state: Pick<WorldBase, 'societies'>): Society | undefined {
+  return state.societies.find((s) => isFederationBook(s));
+}
+
+/** The member societies, without the federation's own book. */
+export function memberSocieties(state: Pick<WorldBase, 'societies'>): readonly Society[] {
+  return state.societies.filter((s) => !isFederationBook(s));
+}
+
 export function journalOf(state: WorldState, societyId: ID): readonly JournalEntry[] {
   return state.journals[societyId] ?? notFound('journal for society', societyId);
 }
@@ -410,10 +429,14 @@ export function journalOf(state: WorldState, societyId: ID): readonly JournalEnt
 
 /**
  * The actor exists and their role may do this. Society actions must also be
- * for the actor's own society; apex actions are taken for the federation.
+ * for the actor's own society; apex actions are taken for the federation. On
+ * the federation's own book of direct members, the federation's people act as
+ * its society (see FEDERATION_BOOK_PERMISSIONS).
  */
 function requireActor(state: WorldState, userId: ID, action: Action, societyId?: ID): User {
   const user = userOf(state, userId);
+  const book = societyId !== undefined && isFederationBook(state.societies.find((s) => s.id === societyId));
+  if (book && canOnFederationBook(user.role, action)) return user;
   if (!can(user.role, action)) {
     throw new WorldError('NOT_PERMITTED', `${user.name} cannot ${ACTION_VERBS[action]} as a ${user.title}`);
   }
@@ -423,15 +446,6 @@ function requireActor(state: WorldState, userId: ID, action: Action, societyId?:
   return user;
 }
 
-/**
- * Who appraises and decides. An application a member addressed to the
- * federation is the federation's to decide; the rest are the society's.
- */
-function requireCreditActor(state: WorldState, userId: ID, action: Action, application: LoanApplication): User {
-  return application.route === 'FEDERATION'
-    ? requireActor(state, userId, 'REVIEW_POOL')
-    : requireActor(state, userId, action, application.societyId);
-}
 
 /** Members' advances on this tranche not yet sent on to the federation. */
 export function advanceToRemit(state: WorldState, trancheId: ID): Paise {
@@ -626,7 +640,9 @@ export function trancheOutstanding(entry: TrancheState): Paise {
  * A tranche closes once nothing is owed on it and every loan it funded has
  * closed; its pool closes with it.
  */
-function settleClosure(state: WorldState, trancheId: ID): WorldState {
+function settleClosure(state: WorldState, trancheId: ID | undefined): WorldState {
+  // A loan the federation made from its own funds has no tranche to close.
+  if (trancheId === undefined) return state;
   const entry = trancheOf(state, trancheId);
   if (entry.tranche.status !== 'SERVICING') return state;
   if (trancheOutstanding(entry) !== 0) return state;
@@ -655,11 +671,16 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
 
     case 'RESERVES_OPENED': {
       requireNotAfterClock(state, event.on, 'opening reserves');
-      societyOf(state, event.societyId);
+      const book = isFederationBook(societyOf(state, event.societyId));
       return post(
         state,
         event.societyId,
-        { on: event.on, narration: 'Opening reserves', sourceType: 'OPENING', sourceId: event.societyId },
+        {
+          on: event.on,
+          narration: book ? 'Federation funds set aside for direct lending' : 'Opening reserves',
+          sourceType: 'OPENING',
+          sourceId: event.societyId,
+        },
         (header) => openingReservesEntry(header, event.amount),
       );
     }
@@ -697,7 +718,6 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
             appliedOn: event.on,
             status: 'SUBMITTED',
             ...(actor.role === 'MEMBER' ? { selfApplied: true } : {}),
-            ...(event.route ? { route: event.route } : {}),
             ...(event.documents ? { documents: event.documents } : {}),
           },
         ],
@@ -735,7 +755,7 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
     case 'APPLICATION_APPRAISED': {
       requireNotAfterClock(state, event.on, 'an appraisal');
       const application = applicationOf(state, event.applicationId);
-      requireVisited(state, application, requireCreditActor(state, event.recordedBy, 'APPRAISE_APPLICATION', application));
+      requireVisited(state, application, requireActor(state, event.recordedBy, 'APPRAISE_APPLICATION', application.societyId));
       if (event.recommendedAmount > application.requestedAmount) {
         throw new WorldError('OVER_LIMIT', 'an appraisal cannot recommend more than was requested');
       }
@@ -757,10 +777,11 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
     case 'APPLICATION_DECIDED': {
       requireNotAfterClock(state, event.on, 'a decision');
       const application = applicationOf(state, event.applicationId);
-      const actor = requireCreditActor(state, event.recordedBy, 'DECIDE_APPLICATION', application);
+      const actor = requireActor(state, event.recordedBy, 'DECIDE_APPLICATION', application.societyId);
       requireVisited(state, application, actor);
       const atStake = event.outcome === 'APPROVED' ? event.sanctionedAmount : application.requestedAmount;
-      if (application.route !== 'FEDERATION' && approvalAuthority(atStake, state.policy) === 'SECRETARY' && actor.role !== 'SECRETARY') {
+      // The apex officer decides for the federation on its own book, whatever the amount.
+      if (approvalAuthority(atStake, state.policy) === 'SECRETARY' && actor.role !== 'SECRETARY' && actor.role !== 'APEX_OFFICER') {
         throw new WorldError(
           'NOT_PERMITTED',
           `${actor.name} cannot decide ${formatPaise(atStake)}: above the ${formatPaise(state.policy.officerApprovalLimit)} officer limit, the secretary decides`,
@@ -815,11 +836,8 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
       if (state.pools.some((p) => p.id === event.poolId)) {
         throw new WorldError('DUPLICATE_ID', `batch ${event.poolId} already exists`);
       }
-      const societyId = event.directFor ?? userOf(state, event.recordedBy).societyId;
-      requireActor(state, event.recordedBy, event.directFor ? 'REVIEW_POOL' : 'MANAGE_POOL', societyId);
-      if (event.directFor && event.applicationIds.some((id) => applicationOf(state, id).route !== 'FEDERATION')) {
-        throw new WorldError('INVALID_STATE', 'the federation opens a batch only for an application addressed to it');
-      }
+      const societyId = userOf(state, event.recordedBy).societyId;
+      requireActor(state, event.recordedBy, 'MANAGE_POOL', societyId);
       if (state.pools.some((p) => p.reference === event.reference)) {
         throw new WorldError('DUPLICATE_ID', `a batch ${event.reference} already exists`);
       }
@@ -853,10 +871,8 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
           `a batch becomes ${event.to} through its sanction, disbursement or servicing, not directly`,
         );
       }
-      // The society builds and submits; the federation reviews and declines,
-      // and puts up the batch of an application it approved itself.
-      const direct = pool.applicationIds.some((id) => applicationOf(state, id).route === 'FEDERATION');
-      const byApex = event.to === 'UNDER_APEX_REVIEW' || event.to === 'DECLINED' || (direct && event.to === 'SUBMITTED');
+      // The society builds and submits; the federation reviews and declines.
+      const byApex = event.to === 'UNDER_APEX_REVIEW' || event.to === 'DECLINED';
       const actor = requireActor(state, event.recordedBy, byApex ? 'REVIEW_POOL' : 'MANAGE_POOL', pool.societyId);
       if (event.to === 'READY') {
         const readiness = poolReadiness(pool.applicationIds.length, state.policy);
@@ -1056,24 +1072,44 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
       if (state.loans[event.loanId]) {
         throw new WorldError('DUPLICATE_ID', `loan ${event.loanId} already exists`);
       }
-      const trancheEntry = trancheOf(state, event.trancheId);
       const application = applicationOf(state, event.applicationId);
       requireActor(state, event.recordedBy, 'DISBURSE', application.societyId);
-      if (application.poolId !== trancheEntry.tranche.poolId) {
-        throw new WorldError('INVALID_STATE', `${application.id} is not in the batch this tranche funds`);
-      }
       const decision = application.decision;
       if (!decision || decision.outcome !== 'APPROVED') {
         throw new WorldError('INVALID_STATE', `${application.id} has no approval to disburse against`);
       }
-      // Lend only what has been drawn: the tranche funds the loan, not reserves.
-      const lent = sum(trancheEntry.fundedLoanIds.map((id) => loanOf(state, id).loan.principal));
-      const undisbursed = trancheDrawn(trancheEntry.tranche) - lent;
-      if (decision.sanctionedAmount > undisbursed) {
-        throw new WorldError(
-          'OVER_LIMIT',
-          `draw down first: ${formatPaise(undisbursed)} of the tranche is drawn and not yet lent`,
-        );
+      // The federation lends its own direct members its own money: no batch,
+      // no tranche, only what it set aside for direct lending.
+      const ownFunds = isFederationBook(societyOf(state, application.societyId));
+      let trancheEntry: TrancheState | undefined;
+      if (ownFunds) {
+        if (event.trancheId) {
+          throw new WorldError('INVALID_STATE', 'the federation lends its direct members its own funds, not a tranche');
+        }
+        if (application.status !== 'APPROVED') {
+          throw new WorldError('INVALID_STATE', `${application.id} is ${application.status.toLowerCase()}, not approved and waiting to be paid`);
+        }
+        const cash = accountBalances(journalOf(state, application.societyId)).get(ACCOUNTS.CASH)?.balance ?? 0;
+        if (decision.sanctionedAmount > cash) {
+          throw new WorldError('OVER_LIMIT', `only ${formatPaise(cash)} is set aside for direct lending`);
+        }
+      } else {
+        if (!event.trancheId) {
+          throw new WorldError('INVALID_STATE', `${application.id} is paid out of a tranche the federation sanctioned`);
+        }
+        trancheEntry = trancheOf(state, event.trancheId);
+        if (application.poolId !== trancheEntry.tranche.poolId) {
+          throw new WorldError('INVALID_STATE', `${application.id} is not in the batch this tranche funds`);
+        }
+        // Lend only what has been drawn: the tranche funds the loan, not reserves.
+        const lent = sum(trancheEntry.fundedLoanIds.map((id) => loanOf(state, id).loan.principal));
+        const undisbursed = trancheDrawn(trancheEntry.tranche) - lent;
+        if (decision.sanctionedAmount > undisbursed) {
+          throw new WorldError(
+            'OVER_LIMIT',
+            `draw down first: ${formatPaise(undisbursed)} of the tranche is drawn and not yet lent`,
+          );
+        }
       }
       if (compareISO(event.firstDueOn, event.on) <= 0) {
         throw new WorldError('DATE', 'the first instalment must fall due after disbursement');
@@ -1093,8 +1129,7 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
           applicationId: application.id,
           memberId: application.memberId,
           societyId: application.societyId,
-          poolId: trancheEntry.tranche.poolId,
-          trancheId: trancheEntry.tranche.id,
+          ...(trancheEntry ? { poolId: trancheEntry.tranche.poolId, trancheId: trancheEntry.tranche.id } : {}),
           principal: decision.sanctionedAmount,
           rateBps: decision.rateBps,
           tenureMonths: decision.tenureMonths,
@@ -1112,12 +1147,14 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
 
       let next: WorldState = { ...state, loans: { ...state.loans, [event.loanId]: loanState } };
       next = moveApplications(next, [application.id], 'DISBURSED');
-      next = replaceTranche(next, {
-        ...trancheEntry,
-        fundedLoanIds: [...trancheEntry.fundedLoanIds, event.loanId],
-      });
-      if (poolOf(next, trancheEntry.tranche.poolId).status === 'SANCTIONED') {
-        next = movePool(next, trancheEntry.tranche.poolId, 'DISBURSED');
+      if (trancheEntry) {
+        next = replaceTranche(next, {
+          ...trancheEntry,
+          fundedLoanIds: [...trancheEntry.fundedLoanIds, event.loanId],
+        });
+        if (poolOf(next, trancheEntry.tranche.poolId).status === 'SANCTIONED') {
+          next = movePool(next, trancheEntry.tranche.poolId, 'DISBURSED');
+        }
       }
       const member = memberOf(state, application.memberId);
       return post(
@@ -1149,7 +1186,6 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
       }
       const isTaken = Object.values(state.loans).some((l) => l.receipts.some((r) => r.id === event.paymentId));
       if (isTaken) throw new WorldError('DUPLICATE_ID', `payment ${event.paymentId} already exists`);
-      const tranche = trancheOf(state, entry.loan.trancheId).tranche;
       const out = reconcileReceipt({
         loan: entry.loan,
         schedule: entry.schedule,
@@ -1162,7 +1198,7 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
           electPrepayment: event.electPrepayment,
         },
         clock: state.clock,
-        wholesaleRateBps: tranche.wholesaleRateBps,
+        wholesaleRateBps: wholesaleRateOf(state, entry.loan),
         policy: state.policy,
       });
 
@@ -1194,9 +1230,9 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
       const member = memberOf(state, loan.memberId);
       const paid: WorldState = { ...state, loans: { ...state.loans, [loan.id]: updated } };
       // An advance meeting an instalment frees what was sent on against it.
-      const funder = trancheOf(state, loan.trancheId);
+      const funder = loan.trancheId ? trancheOf(state, loan.trancheId) : undefined;
       const settled =
-        event.source === 'ADVANCE' && funder.advanceSent
+        funder && event.source === 'ADVANCE' && funder.advanceSent
           ? replaceTranche(paid, { ...funder, advanceSent: Math.max(0, funder.advanceSent - event.amount) })
           : paid;
       const next = post(

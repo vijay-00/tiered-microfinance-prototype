@@ -13,14 +13,14 @@ import { LoanStatusBadge } from '@/components/finance/StatusBadges';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatBps } from '@/domain/money';
-import { can } from '@/domain/permissions';
+import { can, canOnFederationBook } from '@/domain/permissions';
 import type { ReceiptLine } from '@/domain/servicing';
 import { formatTenure } from '@/domain/machines';
 import { RecordPaymentSheet } from '@/features/collections/RecordPaymentSheet';
 import { formatDate, plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 import { OriginalScheduleTable, ScheduleTable } from './ScheduleTable';
 
 const MODE_LABEL = { CASH: 'Cash', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque' } as const;
@@ -29,7 +29,9 @@ export function LoanDetailPage() {
   const { loanId = '' } = useParams();
   const user = useAppStore(selectCurrentUser);
   const version = useAppStore((s) => s.world.eventCount);
-  const exists = useAppStore((s) => s.world.loans[loanId]?.loan.societyId === user.societyId);
+  const bookId = useAppStore(selectBookSocietyId);
+  const direct = useAppStore(selectOnFederationBook);
+  const exists = useAppStore((s) => s.world.loans[loanId]?.loan.societyId === bookId);
   const repositories = useRepositories();
   const [paying, setPaying] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
@@ -53,7 +55,8 @@ export function LoanDetailPage() {
   if (!data) return <LoadingTiles count={4} className="sm:grid-cols-2 xl:grid-cols-4" />;
 
   const { loan, member, position, totals } = data;
-  const canRecord = can(user.role, 'RECORD_PAYMENT') && loan.status === 'ACTIVE';
+  const canRecord =
+    (direct ? canOnFederationBook(user.role, 'RECORD_PAYMENT') : can(user.role, 'RECORD_PAYMENT')) && loan.status === 'ACTIVE';
 
   return (
     <>
@@ -62,10 +65,17 @@ export function LoanDetailPage() {
         title={member.name}
         description={
           <>
-            {member.village} · {member.membershipNo} · loan {loan.id} from{' '}
-            <Link to={`/tranches/${data.tranche.id}`} className="text-primary hover:underline">
-              {data.pool.reference}
-            </Link>
+            {member.village} · {member.membershipNo} · loan {loan.id}{' '}
+            {data.tranche && data.pool ? (
+              <>
+                from{' '}
+                <Link to={`/tranches/${data.tranche.id}`} className="text-primary hover:underline">
+                  {data.pool.reference}
+                </Link>
+              </>
+            ) : (
+              "from the federation's own funds"
+            )}
           </>
         }
         actions={
@@ -111,13 +121,17 @@ export function LoanDetailPage() {
           label="Interest received"
           value={<MoneyText paise={totals.interestPaid} />}
           detail={
-            <>
-              <MoneyText paise={totals.wholesaleShare} /> of it owed to the federation
-            </>
+            data.tranche ? (
+              <>
+                <MoneyText paise={totals.wholesaleShare} /> of it owed to the federation
+              </>
+            ) : (
+              'All of it the federation’s: it lent its own funds'
+            )
           }
         />
         <StatTile
-          label="Margin kept by the society"
+          label={data.tranche ? 'Margin kept by the society' : 'Kept by the federation'}
           tone="good"
           value={<MoneyText paise={totals.marginRetained} />}
           detail={
@@ -125,8 +139,10 @@ export function LoanDetailPage() {
               <>
                 Plus <MoneyText paise={totals.penalPaid + totals.feesPaid} /> penal and fees
               </>
-            ) : (
+            ) : data.tranche ? (
               'Retail interest less wholesale interest'
+            ) : (
+              'All the interest: no wholesale cost on its own funds'
             )
           }
         />

@@ -28,6 +28,7 @@ const PLACES: Record<string, [number, number]> = {
   Nilakottai: [10.1654, 77.8558],
   Oddanchatram: [10.4886, 77.7522],
   Batlagundu: [10.1647, 77.7555],
+  Srirangam: [10.8622, 78.6936],
 };
 
 /** The same village always lands on the same spot. */

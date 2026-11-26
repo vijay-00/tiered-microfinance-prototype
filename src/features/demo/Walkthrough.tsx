@@ -41,7 +41,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
     steps: [
       {
         title: 'The member applies',
-        body: 'Veerappan Pandian, a member, applies directly. Choose where it goes, the society or the federation, pick Mortgage Loan, type an amount, say 40000, and the monthly instalment appears as you type. Attach the documents (Use sample files is quickest) and Send application. Choose the federation and the pop-up goes to the apex officer, who appraises and approves it: the society only pays it out and collects the EMIs.',
+        body: 'Veerappan Pandian, a member of Annapoorani society, applies to his society. Pick Mortgage Loan, type an amount, say 40000, and the monthly instalment appears as you type. Attach the documents (Use sample files is quickest) and Send application. A member of the federation itself, Rajeswari Natarajan, applies to the federation instead: for her the apex officer appraises, approves and pays out.',
         go: { scenario: 'A', userId: 'usr_member', path: '/me/apply' },
       },
       {

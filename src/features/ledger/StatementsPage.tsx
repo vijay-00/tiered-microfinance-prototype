@@ -16,18 +16,17 @@ import { formatDate } from '@/lib/format';
 import { readRange, tAccountHref, traceHref } from '@/lib/ledgerLinks';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId } from '@/store/selectors';
 
 const INCOME = [ACCOUNTS.INTEREST_INCOME, ACCOUNTS.PENAL_FEE_INCOME];
 const EXPENSE = [ACCOUNTS.INTEREST_EXPENSE, ACCOUNTS.PROVISION_WRITEOFF];
 
 export function StatementsPage() {
-  const user = useAppStore(selectCurrentUser);
-  const society = useAppStore((s) => s.world.societies.find((x) => x.id === user.societyId));
+  const societyId = useAppStore(selectBookSocietyId);
+  const society = useAppStore((s) => s.world.societies.find((x) => x.id === societyId));
   const clock = useAppStore((s) => s.world.clock);
   const version = useAppStore((s) => s.world.eventCount);
   const repositories = useRepositories();
-  const societyId = user.societyId!;
   const [params, setParams] = useSearchParams();
   const { data: periods } = useQuery(`periods:${societyId}:${version}`, () => repositories.ledger.getPeriods(societyId));
 
@@ -113,7 +112,7 @@ export function StatementsPage() {
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <IncomeStatementCard data={data} />
-          <BalanceSheetCard data={data} />
+          <BalanceSheetCard data={data} federationBook={society?.kind === 'FEDERATION'} />
         </div>
       )}
     </>
@@ -174,7 +173,7 @@ function IncomeStatementCard({ data }: { data: Statements }) {
   );
 }
 
-function BalanceSheetCard({ data }: { data: Statements }) {
+function BalanceSheetCard({ data, federationBook }: { data: Statements; federationBook: boolean }) {
   const { balance, to } = data;
   const accountLine = (row: AccountBalance) => (
     <Line key={row.account.code} indent label={row.account.name} amount={row.balance} to={tAccountHref(row.account.code, { to })} />
@@ -200,7 +199,7 @@ function BalanceSheetCard({ data }: { data: Statements }) {
           <Line strong label="Total liabilities" amount={balance.totalLiabilities} />
 
           <dt className="mt-3 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Equity</dt>
-          <Line indent label="Society reserves" amount={balance.reserves} to={tAccountHref(ACCOUNTS.SOCIETY_RESERVES, { to })} />
+          <Line indent label={federationBook ? 'Federation funds for direct lending' : 'Society reserves'} amount={balance.reserves} to={tAccountHref(ACCOUNTS.SOCIETY_RESERVES, { to })} />
           <Line
             indent
             label="Surplus not yet closed into reserves"

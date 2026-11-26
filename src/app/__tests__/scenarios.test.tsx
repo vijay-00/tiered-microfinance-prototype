@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/test/renderApp';
 
@@ -14,17 +14,17 @@ const sidebar = () => screen.getByRole('navigation', { name: 'Main' });
 
 describe('the delinquency scenario, through the screens', () => {
   it('shows margin below theory, says why, and recovers it when the members catch up', async () => {
-    const { user, store } = renderApp('/dashboard');
+    const { user, store, router } = renderApp('/dashboard');
 
     await user.click(within(demoBar()).getByRole('button', { name: /^Scenario A/ }));
     await user.click(await screen.findByRole('menuitem', { name: /^B\. Delinquency/ }));
     expect(store.getState().scenarioId).toBe('B');
 
     // The dashboard puts the two margins side by side.
-    const tile = await screen.findByRole('link', { name: /^Realised against theoretical margin/ });
-    // To the paisa, as the books hold them.
-    expect(tile).toHaveTextContent('₹3,200');
-    expect(tile).toHaveTextContent('Theoretical ₹7,115');
+    const tile = await screen.findByRole('link', { name: /^Margin realised/ });
+    // To the paisa, as the books hold them: the realised figure is the year's net interest income, shown once.
+    expect(screen.getByRole('link', { name: /^Net interest income, this year/ })).toHaveTextContent('₹3,200');
+    expect(tile).toHaveTextContent('Margin realised of ₹7,11545%');
 
     // One click explains the difference in words.
     await user.click(tile);
@@ -52,8 +52,8 @@ describe('the delinquency scenario, through the screens', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
 
-    // The margin is back, with penal interest on top.
-    await user.click(within(sidebar()).getByRole('link', { name: 'Reports' }));
+    // The margin is back, with penal interest on top. Reports is out of the menu for now; it opens by its address.
+    await act(() => router.navigate('/reports'));
     const after = await screen.findByRole('region', { name: 'Margin: This financial year' });
     expect(after).not.toHaveTextContent('Members paid');
     expect(after).toHaveTextContent(/of rounding/);
@@ -138,8 +138,10 @@ describe('demo controls', () => {
     const { user, router } = renderApp('/dashboard');
     await user.click(screen.getByRole('button', { name: 'Menu' }));
     const menu = await screen.findByRole('dialog', { name: 'Navigation' });
-    await user.click(within(menu).getByRole('link', { name: 'Reports' }));
+    // The Books group (ledger, statements, reports) is kept out of the menu for now.
+    expect(within(menu).queryByRole('link', { name: 'Reports' })).toBeNull();
+    await user.click(within(menu).getByRole('link', { name: 'Collections' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Navigation' })).not.toBeInTheDocument());
-    expect(router.state.location.pathname).toBe('/reports');
+    expect(router.state.location.pathname).toBe('/collections');
   });
 });

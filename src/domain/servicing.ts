@@ -30,6 +30,7 @@ import {
   trancheOf,
   trancheOutstanding,
   userOf,
+  wholesaleRateOf,
   type ReceiptEntry,
   type RemittanceEntry,
   type WorldState,
@@ -87,7 +88,7 @@ export function collectionsQueue(state: WorldState, societyId: ID, horizonDays =
       memberId: member.id,
       memberName: member.name,
       village: member.village,
-      poolReference: poolOf(state, entry.loan.poolId).reference,
+      poolReference: entry.loan.poolId ? poolOf(state, entry.loan.poolId).reference : '',
       penalDue: position.penalUnpaid,
       emi: entry.loan.emi,
       advanceHeld: position.unappliedReceipts,
@@ -202,7 +203,6 @@ export function previewPayment(
 ): PaymentPreview {
   const entry = loanOf(state, loanId);
   const position = positionOf(state, loanId);
-  const tranche = trancheOf(state, entry.loan.trancheId).tranche;
   try {
     const output = reconcileReceipt({
       loan: entry.loan,
@@ -211,7 +211,7 @@ export function previewPayment(
       feesCharged: entry.feesCharged,
       receipt: { ...input, receivedOn: state.clock },
       clock: state.clock,
-      wholesaleRateBps: tranche.wholesaleRateBps,
+      wholesaleRateBps: wholesaleRateOf(state, entry.loan),
       policy: state.policy,
     });
     let reschedule: RescheduleSummary | undefined;
@@ -290,8 +290,9 @@ export interface ReceiptLine {
 export interface LoanDetail {
   readonly loan: Loan;
   readonly member: Member;
-  readonly pool: Pool;
-  readonly tranche: Tranche;
+  /** Both absent on a loan the federation made from its own funds. */
+  readonly pool: Pool | undefined;
+  readonly tranche: Tranche | undefined;
   readonly position: LoanPosition;
   readonly schedule: readonly ScheduleLine[];
   /** A prepayment re-amortised the loan; the original is kept for comparison. */
@@ -323,8 +324,8 @@ export function loanDetail(state: WorldState, loanId: ID): LoanDetail {
   return {
     loan: entry.loan,
     member: memberOf(state, entry.loan.memberId),
-    pool: poolOf(state, entry.loan.poolId),
-    tranche: trancheOf(state, entry.loan.trancheId).tranche,
+    pool: entry.loan.poolId ? poolOf(state, entry.loan.poolId) : undefined,
+    tranche: entry.loan.trancheId ? trancheOf(state, entry.loan.trancheId).tranche : undefined,
     position,
     schedule: scheduleLines(state, position),
     rescheduled: entry.schedule !== entry.originalSchedule,

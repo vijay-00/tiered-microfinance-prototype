@@ -37,10 +37,16 @@ describe('the demo’s clean start', () => {
   const seed = cleanStart(loadScenarioA(), 'soc_1', 5, (role) => role === 'LOAN_OFFICER');
   const world = replay(createWorld(seed.base), seed.events);
 
-  it('holds Annapoorani alone, with five active members, each with a login, and nothing on file', () => {
-    expect(world.societies.map((s) => s.name)).toEqual(['Annapoorani Credit Society']);
-    expect(world.members).toHaveLength(5);
-    expect(world.members.every((m) => m.societyId === 'soc_1' && m.status === 'ACTIVE')).toBe(true);
+  it("holds Annapoorani and the federation's own book, five society members and one federation member, each with a login, and nothing on file", () => {
+    expect(world.societies.map((s) => [s.name, s.kind ?? 'SOCIETY'])).toEqual([
+      ['Annapoorani Credit Society', 'SOCIETY'],
+      ['Ponni Apex Credit Federation (direct members)', 'FEDERATION'],
+    ]);
+    expect(world.members).toHaveLength(6);
+    expect(world.members.slice(0, 5).every((m) => m.societyId === 'soc_1' && m.status === 'ACTIVE')).toBe(true);
+    expect(world.members[5]).toMatchObject({ societyId: 'soc_fed', name: 'Rajeswari Natarajan', status: 'ACTIVE' });
+    // The federation set aside its own funds to lend its direct members.
+    expect(trialBalanceOf(world, 'soc_fed').balanced).toBe(true);
     const logins = world.users.filter((u) => u.role === 'MEMBER');
     expect(logins.map((u) => u.memberId)).toEqual(world.members.map((m) => m.id));
     expect(logins.map((u) => u.name)).toEqual(world.members.map((m) => m.name));

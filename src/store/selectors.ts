@@ -1,6 +1,6 @@
 import type { InvariantResult } from '@/domain/invariants';
 import type { ID, ISODate, User } from '@/domain/types';
-import { invariantsBySociety, nextDueDate, type WorldState } from '@/domain/world';
+import { federationBookOf, invariantsBySociety, nextDueDate, type WorldState } from '@/domain/world';
 import { roleInfo, type RoleInfo } from '@/app/roles';
 import { CLEAN_START_SCENARIOS, SCENARIOS, type Scenario } from '@/data/scenarios';
 import type { AppStoreState } from './appStore';
@@ -59,4 +59,19 @@ export function selectCurrentUser(state: AppStoreState): User {
 
 export function selectRoleInfo(state: AppStoreState): RoleInfo {
   return roleInfo(selectCurrentUser(state).role);
+}
+
+/**
+ * Whose books a society screen shows: the viewer's own society, or, for the
+ * federation's people, the federation's own book of direct members, where it
+ * acts as their society. Empty when there is neither.
+ */
+export function selectBookSocietyId(state: AppStoreState): ID {
+  const user = selectCurrentUser(state);
+  return user.societyId ?? federationBookOf(state.world)?.id ?? '';
+}
+
+/** The viewer is the federation, looking at its own book of direct members. */
+export function selectOnFederationBook(state: AppStoreState): boolean {
+  return !selectCurrentUser(state).societyId && !!federationBookOf(state.world);
 }

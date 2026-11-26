@@ -3,6 +3,7 @@ import {
   apexSocietyDetail,
   applicationDetail,
   disbursementPlan,
+  directPayoutPlan,
   applicationQueue,
   fundingRequests,
   memberProfile,
@@ -15,6 +16,7 @@ import {
   type ApplicationDetail,
   type ApplicationQueue,
   type DisbursementPlan,
+  type DirectPayoutPlan,
   type FundingRequest,
   type MemberProfile,
   type MemberRow,
@@ -78,6 +80,8 @@ import {
   type TrancheSummary,
 } from '@/domain/servicing';
 import type { ID, ISODate, Paise } from '@/domain/types';
+import { networkAnalytics, type NetworkAnalytics } from '@/domain/analytics';
+import { recentActivity, recentBatches, type Activity, type BatchRow } from '@/domain/activity';
 import {
   apexExposure,
   fieldVisit,
@@ -98,7 +102,7 @@ import {
   appraisalEvent,
   advanceEvent,
   decisionEvent,
-  directPoolEvents,
+  directDisburseEvent,
   fieldVisitEvent,
   drawAndDisburseEvents,
   dueTodayEvents,
@@ -156,6 +160,8 @@ export interface Repositories {
   society: {
     getSummary(societyId: ID): Promise<SocietySummary>;
     getDashboard(societyId: ID): Promise<SocietyDashboard>;
+    /** The society's latest happenings, newest first. */
+    getActivity(societyId: ID): Promise<Activity[]>;
   };
   ledger: {
     getTrace(societyId: ID, query: LedgerQuery): Promise<LedgerTrace>;
@@ -178,6 +184,11 @@ export interface Repositories {
     getDesk(): Promise<FundingDesk>;
     getSocietyDetail(societyId: ID): Promise<FederationSocietyDetail>;
     getTrends(): Promise<FederationTrends>;
+    /** The whole network this year, for the federation's owners. */
+    getAnalytics(): Promise<NetworkAnalytics>;
+    /** The whole network's latest happenings, and the batches societies sent up. */
+    getActivity(): Promise<Activity[]>;
+    getBatches(): Promise<BatchRow[]>;
     getRequests(): Promise<FundingRequest[]>;
     getReview(poolId: ID): Promise<PoolReview>;
     beginReview(poolId: ID): Promise<CommandResult>;
@@ -196,7 +207,10 @@ export interface Repositories {
     submit(input: SubmitApplicationInput): Promise<CommandResult<{ applicationId: ID }>>;
     appraise(input: AppraiseInput): Promise<CommandResult>;
     /** When the federation approves an application addressed to it, says which batch it opened. */
-    decide(input: DecideInput): Promise<CommandResult<{ poolId?: ID }>>;
+    decide(input: DecideInput): Promise<CommandResult<{}>>;
+    /** The federation paying out an approved loan to one of its own direct members. */
+    getPayout(applicationId: ID): Promise<DirectPayoutPlan | undefined>;
+    payOut(input: { applicationId: ID; firstDueOn: ISODate }): Promise<CommandResult<{ loanId: ID }>>;
   };
   pools: {
     list(societyId: ID): Promise<PoolRow[]>;
@@ -271,6 +285,7 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
     society: {
       getSummary: (societyId) => respond(() => societySummary(world(), societyId)),
       getDashboard: (societyId) => respond(() => societyDashboard(world(), societyId)),
+      getActivity: (societyId) => respond(() => recentActivity(world(), { societyId })),
     },
     ledger: {
       getTrace: (societyId, query) => respond(() => ledgerTrace(world(), societyId, query)),
@@ -293,6 +308,9 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
       getDesk: () => respond(() => fundingDesk(world())),
       getSocietyDetail: (societyId) => respond(() => federationSocietyDetail(world(), societyId)),
       getTrends: () => respond(() => federationTrends(world())),
+      getAnalytics: () => respond(() => networkAnalytics(world())),
+      getActivity: () => respond(() => recentActivity(world())),
+      getBatches: () => respond(() => recentBatches(world())),
       getRequests: () => respond(() => fundingRequests(world())),
       getReview: (poolId) => respond(() => poolReview(world(), poolId)),
       beginReview: (poolId) =>
@@ -328,15 +346,12 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
           return { events: [event], result: { applicationId: event.applicationId } };
         }),
       appraise: (input) => command(() => ({ events: [appraisalEvent(world(), input, actor())], result: {} })),
-      // The federation's own yes opens its batch of one, ready for it to set
-      // the terms. Every other batch waits for the secretary to submit it.
-      decide: (input) =>
+      decide: (input) => command(() => ({ events: [decisionEvent(world(), input, actor())], result: {} })),
+      getPayout: (applicationId) => respond(() => directPayoutPlan(world(), applicationId)),
+      payOut: (input) =>
         command(() => {
-          const events = [decisionEvent(world(), input, actor())];
-          const application = world().applications.find((a) => a.id === input.applicationId);
-          if (input.outcome !== 'APPROVED' || application?.route !== 'FEDERATION') return { events, result: {} as { poolId?: ID } };
-          const direct = directPoolEvents(world(), application.societyId, application.id, actor());
-          return { events: [...events, ...direct.events], result: { poolId: direct.poolId } };
+          const { loanId, event } = directDisburseEvent(world(), input, actor());
+          return { events: [event], result: { loanId } };
         }),
     },
     pools: {

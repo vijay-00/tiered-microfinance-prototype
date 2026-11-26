@@ -11,6 +11,7 @@ import { formatDate, plural } from '@/lib/format';
 import { PURPOSE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
+import { isFederationBook } from '@/domain/types';
 import { selectCurrentUser } from '@/store/selectors';
 import { MemberPayDialog } from './MemberPayDialog';
 
@@ -34,12 +35,13 @@ export function MemberHomePage() {
   // In progress, or turned down in the last while; once paid out, an application is a loan below.
   const tracked = (applications ?? []).filter((a) => a.outcome !== 'PAID_OUT').slice(0, 2);
   const open = tracked.some((a) => a.outcome === 'IN_PROGRESS');
+  const direct = useAppStore((s) => isFederationBook(s.world.societies.find((x) => x.id === user.societyId)));
 
   return (
     <>
       <PageHead
         title="My loans"
-        sub={`Welcome, ${user.name}`}
+        sub={direct ? `Welcome, ${user.name}. You borrow from the federation directly.` : `Welcome, ${user.name}`}
         actions={
           open ? null : (
             <Link to="/me/apply" className="g-btn pri">
@@ -55,7 +57,7 @@ export function MemberHomePage() {
       {!data ? (
         <LoadingTiles count={1} />
       ) : data.length === 0 ? (
-        <p className="g-sub">You have no loans with the society yet.</p>
+        <p className="g-sub">You have no loans with the {direct ? 'federation' : 'society'} yet.</p>
       ) : (
         <div className="g-dash">
           {data.map((loan) => (
@@ -179,15 +181,15 @@ const nextLabel = (decider: string): Record<ApplicationStepKey, string> => ({
 function Tracker({ application: a, fresh }: { application: MemberApplicationView; fresh: boolean }) {
   const rejected = a.outcome === 'REJECTED';
   const current = a.steps.findIndex((s) => !s.on);
-  const decider = a.route === 'FEDERATION' ? 'federation' : 'society';
+  const decider = a.lender === 'FEDERATION' ? 'federation' : 'society';
   return (
     <section className="g-card g-blur" aria-label="Your application">
       <div className="g-cardhead flex-wrap">
         <span className="g-lbl">
           Your application · <Money paise={a.requestedAmount} /> {PURPOSE_LABEL[a.purpose]} over {formatTenure(a.requestedTenureMonths)}
         </span>
-        {a.route === 'FEDERATION' ? (
-          <Pill tone="accent" icon={<Landmark aria-hidden />}>To the federation</Pill>
+        {a.lender === 'FEDERATION' ? (
+          <Pill tone="accent" icon={<Landmark aria-hidden />}>From the federation</Pill>
         ) : null}
         {rejected ? (
           <Pill tone="bad" icon={<X aria-hidden />}>Not approved</Pill>
@@ -199,7 +201,7 @@ function Tracker({ application: a, fresh }: { application: MemberApplicationView
       </div>
       {rejected ? (
         <p className="g-sub">
-          The society did not approve it{a.reason ? `: ${a.reason}` : '.'} You can apply again.
+          The {decider} did not approve it{a.reason ? `: ${a.reason}` : '.'} You can apply again.
         </p>
       ) : (
         <>

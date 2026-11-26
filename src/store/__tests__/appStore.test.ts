@@ -166,18 +166,19 @@ describe('the role a first visit opens as', () => {
   });
 });
 
-const DEMO = { societyId: 'soc_1', members: 5 };
+const DEMO = { societyId: 'soc_1', members: 1 };
 
 describe('the demo’s clean start', () => {
   const store = createAppStore({ demo: DEMO, today: '2026-10-30' });
   const world = () => store.getState().world;
 
-  it('opens on today with one society, five members to log in as, and nobody in a hidden role', () => {
+  it("opens on today with one society and the federation's own book, two members to log in as, one of each", () => {
     expect(store.getState().demo).toBe(true);
     expect(world().clock).toBe('2026-10-30');
-    expect(world().societies.map((s) => s.name)).toEqual(['Annapoorani Credit Society']);
+    expect(world().societies.map((s) => s.name)).toEqual(['Annapoorani Credit Society', 'Ponni Apex Credit Federation (direct members)']);
     const roles = world().users.map((u) => u.role);
-    expect(roles.filter((r) => r === 'MEMBER')).toHaveLength(5);
+    expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.societyId)).toEqual(['soc_1', 'soc_fed']);
+    expect(roles.filter((r) => r === 'MEMBER')).toHaveLength(2);
     expect(roles.filter((r) => r !== 'MEMBER').sort()).toEqual(['APEX_OFFICER', 'AUDITOR', 'GENERAL_MANAGER', 'LOAN_OFFICER', 'REGISTRAR', 'SECRETARY']);
   });
 

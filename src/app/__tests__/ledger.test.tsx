@@ -18,7 +18,7 @@ describe('the dashboard, traced to the journal', () => {
       'Owed to the federation',
       'Cash and bank',
       'Advances held for members',
-      'Net interest income, this month',
+      'Net interest, this month',
       'Net interest income, this year',
       'Penal interest and fees, this year',
     ];
@@ -48,7 +48,7 @@ describe('the dashboard, traced to the journal', () => {
 
   it('reaches the realised margin’s lines in two clicks, and says why it differs from theory', async () => {
     const { user } = renderApp('/dashboard');
-    await user.click(await screen.findByRole('link', { name: /^Realised against theoretical margin/ })); // one
+    await user.click(await screen.findByRole('link', { name: /^Margin realised/ })); // one
     const year = await screen.findByRole('region', { name: 'Margin: This financial year' });
     expect(within(year).getByText(/of rounding: the federation's interest is rounded once/)).toBeInTheDocument();
     const realised = within(year).getByTitle('The journal lines behind this figure');
@@ -59,7 +59,7 @@ describe('the dashboard, traced to the journal', () => {
 
   it('reaches the receipts behind collection efficiency in two clicks', async () => {
     const { user } = renderApp('/dashboard');
-    await user.click(await screen.findByRole('link', { name: /^Collection efficiency, Oct 2026/ })); // one
+    await user.click(await screen.findByRole('link', { name: /^Collection rate, Oct 2026/ })); // one
     const dues = await screen.findByRole('table', { name: 'Each instalment due in the month, and what was paid against it' });
     await user.click(within(dues).getAllByTitle("This member's receipts in the journal")[0]!); // two
     const trace = await screen.findByRole('region', { name: 'Trace' });

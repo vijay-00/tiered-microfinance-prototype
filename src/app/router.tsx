@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { createBrowserRouter, Link, useRouteError, type RouteObject } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
+import { AnalyticsPage } from '@/features/apex/AnalyticsPage';
 import { ApexDashboardPage } from '@/features/apex/ApexDashboardPage';
 import { FundingRequestsPage } from '@/features/apex/FundingRequestsPage';
 import { PoolReviewPage } from '@/features/apex/PoolReviewPage';
@@ -52,9 +53,9 @@ const BUILT: Record<string, () => ReactElement> = {
   '/tranches': () => <TranchesPage />,
   '/tranches/:trancheId': () => <TrancheDetailPage />,
   '/apex': () => <ApexDashboardPage />,
+  '/apex/analytics': () => <AnalyticsPage />,
   '/apex/requests': () => <FundingRequestsPage />,
   '/apex/requests/:poolId': () => <PoolReviewPage />,
-  '/apex/direct/:applicationId': () => <ApplicationDetailPage />,
   '/apex/societies': () => <SocietiesPage />,
   '/apex/societies/:societyId': () => <SocietyDetailPage />,
   '/visits': () => <VisitsPage />,
@@ -105,7 +106,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomeRedirect /> },
       ...SCREENS.map((screen) => ({
         path: screen.path,
-        element: <RequireTier tier={screen.tier}>{pageFor(screen)}</RequireTier>,
+        element: <RequireTier tiers={[screen.tier, ...(screen.also ?? [])]}>{pageFor(screen)}</RequireTier>,
       })),
       { path: '*', element: <NotFound /> },
     ],

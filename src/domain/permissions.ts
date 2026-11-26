@@ -37,6 +37,31 @@ export const PERMISSIONS: Readonly<Record<Action, readonly Role[]>> = {
 /** Actions taken for the federation, by people who belong to no society. */
 export const APEX_ACTIONS: ReadonlySet<Action> = new Set<Action>(['REVIEW_POOL']);
 
+/**
+ * On the federation's own book of direct members the federation is the
+ * society: its apex officer does the secretary's part, and the field officer
+ * visits its members as they visit the society's. Members act for themselves
+ * through the table above. There are no batches or remittances on this book.
+ */
+export const FEDERATION_BOOK_PERMISSIONS: Readonly<Partial<Record<Action, readonly Role[]>>> = {
+  SUBMIT_APPLICATION: ['APEX_OFFICER'],
+  RECORD_FIELD_VISIT: ['LOAN_OFFICER'],
+  APPRAISE_APPLICATION: ['APEX_OFFICER'],
+  DECIDE_APPLICATION: ['APEX_OFFICER'],
+  DISBURSE: ['APEX_OFFICER'],
+  RECORD_PAYMENT: ['APEX_OFFICER'],
+};
+
+/** Whether this role acts for the federation on its own book of direct members. */
+export function canOnFederationBook(role: Role, action: Action): boolean {
+  return FEDERATION_BOOK_PERMISSIONS[action]?.includes(role) ?? false;
+}
+
+/** May this role do this on these books: a society's, or the federation's own. */
+export function canOnBook(role: Role, action: Action, federationBook: boolean): boolean {
+  return federationBook ? canOnFederationBook(role, action) : can(role, action);
+}
+
 export const ACTION_VERBS: Readonly<Record<Action, string>> = {
   SUBMIT_APPLICATION: 'submit an application',
   RECORD_FIELD_VISIT: 'record a field visit',

@@ -13,7 +13,11 @@ import {
 import { trancheDrawn } from './reconciliation';
 import { trancheSummaries, type TrancheSummary } from './servicing';
 import type { Bps, ID, ISODate, LoanPurpose, Paise, Pool, Society, Tranche, User } from './types';
+import { ACCOUNTS } from './ledger';
+import { accountBalances } from './statements';
 import {
+  federationBookOf,
+  memberSocieties,
   nextRemittanceDate,
   poolAsk,
   positionOf,
@@ -125,11 +129,61 @@ export interface FederationHome {
   readonly undrawn: ReadonlyArray<{ readonly society: Society; readonly amount: Paise; readonly rescope: boolean }>;
   readonly requests: readonly FundingRequest[];
   readonly societies: readonly FederationSocietyRow[];
+  /** What the federation lends its own direct members, acting as their society. */
+  readonly direct: DirectLending | undefined;
+}
+
+/**
+ * The federation's own book of direct members: it lends them its own funds,
+ * so this is outside what the societies owe and outside their credit limits.
+ */
+export interface DirectLending {
+  readonly book: Society;
+  readonly members: number;
+  readonly borrowing: number;
+  /** Principal its direct members still owe it. */
+  readonly outstanding: Paise;
+  /** Set aside for direct lending and not yet lent. */
+  readonly available: Paise;
+  /** Interest its direct members paid it this financial year. */
+  readonly interestYear: Paise;
+  readonly late: { readonly loans: number; readonly principal: Paise };
+  /** Applications still with the federation to visit, appraise, decide or pay out. */
+  readonly inProgress: number;
+}
+
+export function directLending(state: WorldState): DirectLending | undefined {
+  const book = federationBookOf(state);
+  if (!book) return undefined;
+  const yearFrom = financialYearStart(state.clock);
+  const loans = Object.values(state.loans).filter((l) => l.loan.societyId === book.id);
+  const active = loans.filter((l) => l.loan.status === 'ACTIVE');
+  const positions = active.map((l) => positionOf(state, l.loan.id));
+  const late = positions.filter((p) => p.daysPastDue > state.policy.graceDays);
+  return {
+    book,
+    members: state.members.filter((m) => m.societyId === book.id && m.status === 'ACTIVE').length,
+    borrowing: new Set(active.map((l) => l.loan.memberId)).size,
+    outstanding: sum(positions.map((p) => p.principalOutstanding)),
+    available: accountBalances(state.journals[book.id] ?? []).get(ACCOUNTS.CASH)?.balance ?? 0,
+    interestYear: sum(
+      loans.flatMap((l) =>
+        l.receipts
+          .filter((r) => compareISO(r.receivedOn, yearFrom) >= 0)
+          .map((r) => r.allocation.currentInterest + r.allocation.overdueInterest),
+      ),
+    ),
+    late: { loans: late.length, principal: sum(late.map((p) => p.principalOutstanding)) },
+    inProgress: state.applications.filter(
+      (a) => a.societyId === book.id && (a.status === 'SUBMITTED' || a.status === 'UNDER_APPRAISAL' || a.status === 'APPROVED'),
+    ).length,
+  };
 }
 
 export function federationHome(state: WorldState): FederationHome {
   const yearFrom = financialYearStart(state.clock);
-  const societies = state.societies.map((s) => societyRow(state, s, yearFrom));
+  const lenders = memberSocieties(state);
+  const societies = lenders.map((s) => societyRow(state, s, yearFrom));
   const remittancesYear = Object.values(state.tranches)
     .flatMap((t) => t.remittances)
     .filter((r) => compareISO(r.paidOn, yearFrom) >= 0)
@@ -139,7 +193,7 @@ export function federationHome(state: WorldState): FederationHome {
     asOf: state.clock,
     yearFrom,
     totals: {
-      creditLimit: sum(state.societies.map((s) => s.creditLimit)),
+      creditLimit: sum(lenders.map((s) => s.creditLimit)),
       sanctioned: total((r) => r.sanctioned),
       drawn: total((r) => r.drawn),
       undrawn: total((r) => r.undrawn),
@@ -161,6 +215,7 @@ export function federationHome(state: WorldState): FederationHome {
       .map((r) => ({ society: r.society, amount: r.undrawn, rescope: r.rescopePending.length > 0 })),
     requests: fundingRequests(state),
     societies,
+    direct: directLending(state),
   };
 }
 
@@ -394,7 +449,18 @@ export function federationTrends(state: WorldState): FederationTrends {
         .map((r) => r.allocation.currentInterest + r.allocation.overdueInterest),
     ),
   );
-  const federation = sum(remittances.map((r) => r.interestPaid));
+  // On its own direct members' loans the federation keeps all the interest.
+  const book = federationBookOf(state)?.id;
+  const direct = sum(
+    loans
+      .filter((entry) => entry.loan.societyId === book)
+      .flatMap((entry) =>
+        entry.receipts
+          .filter((r) => compareISO(r.receivedOn, yearFrom) >= 0)
+          .map((r) => r.allocation.currentInterest + r.allocation.overdueInterest),
+      ),
+  );
+  const federation = sum(remittances.map((r) => r.interestPaid)) + direct;
   return {
     months,
     purposes: [...byPurpose].map(([purpose, v]) => ({ purpose, ...v })).sort((a, b) => b.outstanding - a.outstanding),

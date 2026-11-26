@@ -33,7 +33,9 @@ export function MemberPayDialog(props: {
   const world = useAppStore((s) => s.world);
   const user = useAppStore(selectCurrentUser);
   const repositories = useRepositories();
-  const society = world.societies.find((s) => s.id === user.societyId);
+  const book = world.societies.find((s) => s.id === user.societyId);
+  // A member of the federation itself pays the federation.
+  const society = book && book.kind === 'FEDERATION' ? { ...book, name: world.federation.name } : book;
   const member = world.members.find((m) => m.id === user.memberId);
   const usual = dueNow > 0 ? dueNow : (props.nextInstalment ?? props.emi);
 

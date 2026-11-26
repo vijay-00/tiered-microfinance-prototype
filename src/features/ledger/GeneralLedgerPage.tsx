@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAppStore } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectOnFederationBook } from '@/store/selectors';
 import { JournalPanel } from './JournalPanel';
 import { TAccountPanel } from './TAccountPanel';
 import { TrialBalancePanel } from './TrialBalancePanel';
@@ -15,13 +15,13 @@ const VIEWS: ReadonlyArray<{ id: View; label: string }> = [
 ];
 
 export function GeneralLedgerPage() {
-  const user = useAppStore(selectCurrentUser);
-  const society = useAppStore((s) => s.world.societies.find((x) => x.id === user.societyId));
+  const societyId = useAppStore(selectBookSocietyId);
+  const direct = useAppStore(selectOnFederationBook);
+  const society = useAppStore((s) => s.world.societies.find((x) => x.id === societyId));
   const clock = useAppStore((s) => s.world.clock);
   const [params, setParams] = useSearchParams();
   const raw = params.get('view');
   const view: View = raw === 'accounts' || raw === 'trial' ? raw : 'journal';
-  const societyId = user.societyId!;
   const filePrefix = `${society?.code ?? societyId}-${clock}`;
 
   return (
@@ -30,7 +30,7 @@ export function GeneralLedgerPage() {
         title="General ledger"
         description={
           <>
-            Every posting the society has made, double entry, folded into balances on demand.{' '}
+            Every posting {direct ? 'the federation has made on its direct lending' : 'the society has made'}, double entry, folded into balances on demand.{' '}
             <Link to="/ledger/statements" className="text-primary underline">
               Statements
             </Link>

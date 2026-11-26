@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Table, TBody, TD, TH, THead } from '@/components/ui/table';
-import { can } from '@/domain/permissions';
+import { canOnBook } from '@/domain/permissions';
 import type { CollectionRow } from '@/domain/servicing';
 import { formatDate, plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 import { RecordPaymentSheet } from './RecordPaymentSheet';
 
 export function CollectionsPage() {
@@ -22,9 +22,10 @@ export function CollectionsPage() {
   const version = useAppStore((s) => s.world.eventCount);
   const societies = useAppStore((s) => s.world.societies);
   const repositories = useRepositories();
-  const societyId = user.societyId!;
+  const societyId = useAppStore(selectBookSocietyId);
+  const direct = useAppStore(selectOnFederationBook);
   const society = societies.find((s) => s.id === societyId);
-  const canRecord = can(user.role, 'RECORD_PAYMENT');
+  const canRecord = canOnBook(user.role, 'RECORD_PAYMENT', direct);
   const [paying, setPaying] = useState<string>();
   const { data, error } = useQuery(`collections:${societyId}:${version}`, () =>
     repositories.collections.getDesk(societyId),
@@ -62,7 +63,7 @@ export function CollectionsPage() {
               }
             />
             <StatTile
-              label="Kept by the society"
+              label={direct ? 'Kept by the federation' : 'Kept by the society'}
               tone="good"
               value={<MoneyText paise={data.today.retained} />}
               detail={

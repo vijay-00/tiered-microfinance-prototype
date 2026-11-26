@@ -1,14 +1,15 @@
-import { ChevronRight, Menu } from 'lucide-react';
-import { forwardRef, Fragment, useState } from 'react';
+import { ChevronRight, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { forwardRef, Fragment, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CrumbSlot } from '@/components/Breadcrumb';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { needsFieldVisit } from '@/domain/machines';
-import { directApplications, stageOf } from '@/domain/origination';
+import { stageOf } from '@/domain/origination';
+import { isFederationBook } from '@/domain/types';
 import type { WorldState } from '@/domain/world';
 import { Avatar } from '@/features/apex/glass';
 import { useAppStore } from '@/store/context';
-import { selectCurrentUser, selectRoleInfo } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectRoleInfo } from '@/store/selectors';
 import { NAV } from './nav';
 import { NoticePopup } from './NoticePopup';
 import type { Tier } from './roles';
@@ -26,6 +27,7 @@ type Crumb = { label: string; to?: string };
 function crumbsFor(pathname: string, tier: Tier, world: WorldState): Crumb[] {
   if (tier === 'apex') {
     const [, , section, id] = pathname.split('/');
+    if (section === 'analytics') return [{ label: 'Analytics' }];
     if (section === 'requests') {
       if (!id) return [{ label: 'Lending' }, { label: 'Funding requests' }];
       const pool = world.pools.find((p) => p.id === id);
@@ -53,16 +55,19 @@ function crumbsFor(pathname: string, tier: Tier, world: WorldState): Crumb[] {
 
 function useWaiting(tier: Tier): Record<string, number> {
   const societyId = useAppStore(selectCurrentUser).societyId;
+  // The books whose applications this person works: their society's, or the federation's own.
+  const bookId = useAppStore(selectBookSocietyId);
   const requests = useAppStore(
-    (s) =>
-      s.world.pools.filter((p) => p.status === 'SUBMITTED' || p.status === 'UNDER_APEX_REVIEW').length +
-      directApplications(s.world).filter((d) => !d.awaitingVisit).length,
+    (s) => s.world.pools.filter((p) => p.status === 'SUBMITTED' || p.status === 'UNDER_APEX_REVIEW').length,
   );
   const applications = useAppStore(
     (s) =>
       s.world.applications.filter(
         (a) =>
-          a.societyId === societyId && a.route !== 'FEDERATION' && (stageOf(a) === 'NEEDS_APPRAISAL' || stageOf(a) === 'AWAITING_DECISION'),
+          a.societyId === bookId &&
+          (stageOf(a) === 'AWAITING_DECISION' ||
+            (stageOf(a) === 'NEEDS_APPRAISAL' && !(needsFieldVisit(a.purpose, s.world.policy) && !a.fieldVisit)) ||
+            (tier === 'apex' && a.status === 'APPROVED')),
       ).length,
   );
   // A sanction not yet drawn: the society's next step after the federation says yes.
@@ -74,21 +79,60 @@ function useWaiting(tier: Tier): Record<string, number> {
   const visits = useAppStore(
     (s) =>
       s.world.applications.filter(
-        (a) => a.societyId === societyId && a.status === 'SUBMITTED' && !a.fieldVisit && needsFieldVisit(a.purpose, s.world.policy),
+        (a) =>
+          (a.societyId === societyId || isFederationBook(s.world.societies.find((x) => x.id === a.societyId))) &&
+          a.status === 'SUBMITTED' &&
+          !a.fieldVisit &&
+          needsFieldVisit(a.purpose, s.world.policy),
       ).length,
   );
   if (tier === 'field') return { '/visits': visits };
-  return tier === 'apex' ? { '/apex/requests': requests } : { '/applications': applications, '/tranches': toDraw };
+  return tier === 'apex' ? { '/apex/requests': requests, '/applications': applications } : { '/applications': applications, '/tranches': toDraw };
 }
 
-function GlassSidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
+/** Where the open or closed sidebar is remembered, so it stays as the person left it. */
+const SIDEBAR_KEY = 'tmp.sidebar.collapsed';
+
+function useSidebarCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
+    } catch {
+      // A browser that keeps nothing simply opens the sidebar every time.
+    }
+  }, [collapsed]);
+  return [collapsed, () => setCollapsed((c) => !c)];
+}
+
+function GlassSidebar({
+  className,
+  onNavigate,
+  collapsed = false,
+  onToggle,
+}: {
+  className?: string;
+  onNavigate?: () => void;
+  /** Closed to a rail of icons; each still names itself on hover and to screen readers. */
+  collapsed?: boolean;
+  onToggle?: () => void;
+}) {
   const user = useAppStore(selectCurrentUser);
   const info = useAppStore(selectRoleInfo);
   const federation = useAppStore((s) => s.world.federation);
   const society = useAppStore((s) => s.world.societies.find((x) => x.id === user.societyId));
   const waiting = useWaiting(info.tier);
+  // The federation's own book of direct members has its screens only where it keeps one.
+  const hasBook = useAppStore((s) => s.world.societies.some((x) => isFederationBook(x)));
   const org =
-    info.tier === 'apex'
+    // A member of the federation itself belongs to the federation, not a society.
+    info.tier === 'apex' || isFederationBook(society)
       ? { name: federation.name.replace(/ Credit Federation$/, ''), sub: `Credit federation · ${federation.shortName}` }
       : { name: society?.name.replace(/ Credit Society$/, '') ?? '', sub: `Credit society · ${society?.district ?? ''}` };
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'on' : undefined);
@@ -98,20 +142,39 @@ function GlassSidebar({ className, onNavigate }: { className?: string; onNavigat
         <div className="g-logo" aria-hidden>
           {org.name[0]}
         </div>
-        <div>
+        <div className="g-org-text">
           <b>{org.name}</b>
           <span>{org.sub}</span>
         </div>
+        {onToggle ? (
+          <button
+            type="button"
+            className="g-side-toggle"
+            onClick={onToggle}
+            aria-label={collapsed ? 'Open the menu' : 'Close the menu'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Open the menu' : 'Close the menu'}
+          >
+            {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+          </button>
+        ) : null}
       </div>
       <nav className="g-nav" aria-label="Main">
-        {NAV[info.tier].map((group, i) => (
+        {NAV[info.tier].filter((group) => !group.hidden && (hasBook || !group.federationBook)).map((group, i) => (
           <Fragment key={group.label ?? i}>
             {group.label ? <div className="grp">{group.label}</div> : null}
             {group.items.map((item) => {
               const count = waiting[item.to] ?? 0;
               return (
-                <NavLink key={item.to} to={item.to} end={item.end} className={link} onClick={onNavigate}>
-                  <item.icon aria-hidden /> {item.label}
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={link}
+                  onClick={onNavigate}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <item.icon aria-hidden /> <span className="g-nav-label">{item.label}</span>
                   {count > 0 ? <em aria-label={`${count} waiting`}>{count}</em> : null}
                 </NavLink>
               );
@@ -119,9 +182,9 @@ function GlassSidebar({ className, onNavigate }: { className?: string; onNavigat
           </Fragment>
         ))}
       </nav>
-      <div className="g-me">
+      <div className="g-me" title={collapsed ? `${user.name}, ${user.title}` : undefined}>
         <Avatar name={user.name} />
-        <div>
+        <div className="g-me-text">
           <b>{user.name}</b>
           <span>
             {user.title}
@@ -140,10 +203,11 @@ export const GlassShell = forwardRef<HTMLElement>(function GlassShell(_props, ma
   const [menu, setMenu] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const crumbs = crumbsFor(pathname, tier, world);
+  const [collapsed, toggle] = useSidebarCollapsed();
   return (
     <div className="glass flex-1">
-      <div className="g-app">
-        <GlassSidebar className="desktop" />
+      <div className={collapsed ? 'g-app collapsed' : 'g-app'}>
+        <GlassSidebar className="desktop" collapsed={collapsed} onToggle={toggle} />
         <div className="g-main">
           <header className="g-top g-blur">
             <Sheet open={menu} onOpenChange={setMenu}>

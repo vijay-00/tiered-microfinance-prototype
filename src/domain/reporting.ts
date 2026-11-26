@@ -26,6 +26,7 @@ import {
 import type { ID, ISODate, JournalEntry, JournalLine, JournalSourceType, Paise, Pool, Tranche } from './types';
 import { apexExposure, societySummary, type DueBucket, type ExposureRow, type SocietySummary } from './views';
 import { journalOf, memberOf, positionOf, type WorldState } from './world';
+import { byPeriod, type ByPeriod } from './periods';
 
 /**
  * Ledger and reporting read models. Every money figure a report shows is
@@ -482,7 +483,7 @@ export function marginFor(state: WorldState, societyId: ID, range: { from: ISODa
   let rows = 0;
   for (const entry of Object.values(state.loans)) {
     if (entry.loan.societyId !== societyId) continue;
-    const rate = state.tranches[entry.loan.trancheId]!.tranche.wholesaleRateBps;
+    const rate = entry.loan.trancheId ? state.tranches[entry.loan.trancheId]!.tranche.wholesaleRateBps : 0;
     for (const row of entry.schedule) {
       if (!inRange(row.dueOn, { from: range.from, to })) continue;
       rows += 1;
@@ -507,6 +508,8 @@ export function marginFor(state: WorldState, societyId: ID, range: { from: ISODa
   let inTransit = 0;
   for (const entry of Object.values(state.loans)) {
     if (entry.loan.societyId !== societyId) continue;
+    // Own funds pass nothing on, so nothing is in transit to a funder.
+    if (!entry.loan.trancheId) continue;
     const tranche = state.tranches[entry.loan.trancheId]!;
     for (const receipt of entry.receipts) {
       const prepaid = receipt.allocation.prepaidPrincipal;
@@ -655,6 +658,10 @@ export interface SocietyDashboard {
   readonly collections: CollectionMonth | undefined;
   readonly ageing: AgeingReport;
   readonly margin: MarginPeriod;
+  /** Each month of the financial year so far: interest from members, interest to the federation, and the margin kept. */
+  readonly incomeByMonth: ReadonlyArray<{ readonly month: ISODate; readonly fromMembers: Paise; readonly toFederation: Paise; readonly kept: Paise; readonly penalAndFees: Paise }>;
+  /** Interest in from members and out to the federation, by week, month or year. */
+  readonly interestBy: ByPeriod<'fromMembers' | 'toFederation'>;
 }
 
 export function societyDashboard(state: WorldState, societyId: ID): SocietyDashboard {
@@ -688,7 +695,24 @@ export function societyDashboard(state: WorldState, societyId: ID): SocietyDashb
     collections: latest && latest.instalments === 0 ? (months.at(-2) ?? latest) : latest,
     ageing: ageingReport(state, societyId),
     margin: marginFor(state, societyId, { from: financialYearStart(clock), to: clock }, 'This financial year'),
+    incomeByMonth: incomeByMonth(state, societyId),
+    interestBy: byPeriod(clock, (span) => ({
+      fromMembers: ledgerTrace(state, societyId, { plus: [ACCOUNTS.INTEREST_INCOME], from: span.from, to: span.to }).total,
+      toFederation: ledgerTrace(state, societyId, { plus: [ACCOUNTS.INTEREST_EXPENSE], from: span.from, to: span.to }).total,
+    })),
   };
+}
+
+function incomeByMonth(state: WorldState, societyId: ID): SocietyDashboard['incomeByMonth'] {
+  const rows: Array<SocietyDashboard['incomeByMonth'][number]> = [];
+  for (let month = financialYearStart(state.clock); compareISO(month, state.clock) <= 0; month = addMonthsISO(month, 1)) {
+    const to = minISO(endOfMonth(month), state.clock);
+    const fromMembers = ledgerTrace(state, societyId, { plus: [ACCOUNTS.INTEREST_INCOME], from: month, to }).total;
+    const toFederation = ledgerTrace(state, societyId, { plus: [ACCOUNTS.INTEREST_EXPENSE], from: month, to }).total;
+    const penalAndFees = ledgerTrace(state, societyId, { plus: [ACCOUNTS.PENAL_FEE_INCOME], from: month, to }).total;
+    rows.push({ month, fromMembers, toFederation, kept: fromMembers - toFederation, penalAndFees });
+  }
+  return rows;
 }
 
 export interface ApexSocietyRow extends ExposureRow {

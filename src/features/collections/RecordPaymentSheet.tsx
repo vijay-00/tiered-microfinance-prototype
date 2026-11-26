@@ -13,6 +13,7 @@ import type { Allocation, Paise, PaymentMode } from '@/domain/types';
 import { journalOf, loanOf, memberOf, positionOf } from '@/domain/world';
 import { formatDate, plural } from '@/lib/format';
 import { useAppStore, useRepositories } from '@/store/context';
+import { selectOnFederationBook } from '@/store/selectors';
 
 const MODES: ReadonlyArray<{ value: PaymentMode; label: string }> = [
   { value: 'CASH', label: 'Cash' },
@@ -233,6 +234,8 @@ function PaymentForm({ loanId, onClose }: { loanId: string; onClose: () => void 
 
 function PreviewPanel(props: { preview: ReturnType<typeof previewPayment> | undefined; onPayOff: (max: Paise) => void }) {
   const { preview } = props;
+  // On the federation's own book there is no funder to pass anything on to: all of it is the federation's.
+  const direct = useAppStore(selectOnFederationBook);
   if (!preview) return null;
   if (!preview.ok) {
     return (
@@ -248,7 +251,15 @@ function PreviewPanel(props: { preview: ReturnType<typeof previewPayment> | unde
   }
 
   const { allocation, federation, society } = preview.output.reconciliation;
-  const retained = society.netInterestIncome + society.penalIncome + society.feeIncome;
+  const toLender =
+    allocation.currentInterest +
+      allocation.overdueInterest +
+      allocation.currentPrincipal +
+      allocation.overduePrincipal +
+      allocation.prepaidPrincipal +
+      allocation.penalInterest +
+      allocation.fees;
+  const retained = direct ? 0 : society.netInterestIncome + society.penalIncome + society.feeIncome;
   return (
     <section aria-label="Preview" className="space-y-4 rounded-md border p-4">
       <div>
@@ -267,10 +278,15 @@ function PreviewPanel(props: { preview: ReturnType<typeof previewPayment> | unde
         <h3 className="text-sm font-semibold">Where it goes</h3>
         <SplitBar
           className="mt-2"
-          toFederation={federation.remittanceShare}
+          toFederation={direct ? toLender : federation.remittanceShare}
           retained={retained}
           advance={allocation.advance}
         />
+        {direct ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            The federation lent its own funds, so all of it stays with the federation.
+          </p>
+        ) : (
         <p className="mt-2 text-xs text-muted-foreground">
           The federation's share is <MoneyText paise={federation.wholesaleInterestShare} /> of wholesale interest and{' '}
           <MoneyText paise={federation.principalPassThrough} /> of principal. The society keeps a margin of{' '}
@@ -282,6 +298,7 @@ function PreviewPanel(props: { preview: ReturnType<typeof previewPayment> | unde
           ) : null}
           .
         </p>
+        )}
       </div>
 
       {preview.reschedule ? (

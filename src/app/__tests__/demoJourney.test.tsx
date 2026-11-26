@@ -1,25 +1,27 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '@/domain/ledger';
 import { fundingRequests } from '@/domain/origination';
 import { memberLoanDetail, remittancePreview } from '@/domain/servicing';
 import { balanceOf } from '@/domain/statements';
 import { advanceToRemit, applyEvent, journalOf, WorldError, type WorldEvent } from '@/domain/world';
-import type { ApplicationRoute, LoanPurpose } from '@/domain/types';
+import type { LoanPurpose } from '@/domain/types';
 import { fieldVisits, noticesFor } from '@/domain/views';
 import { advanceEvent, paymentEvent, remittanceEvent } from '@/store/commands';
 import { selectInvariantHealth } from '@/store/selectors';
 import { renderApp } from '@/test/renderApp';
 
 /**
- * The real demo, as main.tsx starts it: one society, five members, nothing on
- * file. A member asks the federation directly: documents, the field officer's
- * geo-tagged visit, then the federation appraises, approves and sanctions,
- * with the General Manager and the Assistant Registrar watching. The society
- * pays it out, and a UPI payment reaches every role that needs it.
+ * The real demo, as main.tsx starts it: one society and the federation's own
+ * book of direct members, one member in each, nothing on file. The federation
+ * member applies to the federation: documents, the field officer's geo-tagged
+ * visit, then the federation appraises, approves and pays out from its own
+ * funds, with the General Manager and the Assistant Registrar watching, and a
+ * UPI payment reaches the federation. The society member applies only to the
+ * society.
  */
 
-const DEMO = { demo: { societyId: 'soc_1', members: 5 }, startAs: 'APEX_OFFICER' as const };
+const DEMO = { demo: { societyId: 'soc_1', members: 1 }, startAs: 'APEX_OFFICER' as const };
 const demoBar = () => screen.getByRole('region', { name: 'Demo controls' });
 const sidebar = () => screen.getByRole('navigation', { name: 'Main' });
 type Ui = ReturnType<typeof renderApp>['user'];
@@ -36,15 +38,20 @@ async function closePopups(user: Ui) {
 }
 
 describe('the demo, every rung of the ladder', () => {
-  it('takes a direct request to the federation from documents to a UPI payment', async () => {
+  it('takes a federation member from documents to a payout from the federation’s own funds and a UPI payment', async () => {
     const { user, store, router } = renderApp('/', undefined, DEMO);
     const world = () => store.getState().world;
     await waitFor(() => expect(router.state.location.pathname).toBe('/apex'));
 
-    // The member addresses it to the federation, and must attach the documents.
+    // Two members: one of the society, one of the federation itself.
+    expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.name)).toEqual(['Veerappan Pandian', 'Rajeswari Natarajan']);
+
+    // The federation member applies, with no lender to choose: theirs is the federation.
     await viewAs(user, 'Member');
+    act(() => store.getState().switchUser('usr_member_fed'));
     await user.click(within(sidebar()).getByRole('link', { name: 'Apply for a loan' }));
-    await user.click(await screen.findByRole('radio', { name: /^The federation/ }));
+    expect(await screen.findByLabelText('Lender: Ponni Apex Credit Federation')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /^The federation/ })).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('Loan type')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Construction Loan · 11.5% a year', 'Mortgage Loan · 11.5% a year']);
     await user.selectOptions(screen.getByLabelText('Loan type'), 'MORTGAGE');
     expect(screen.getByText('A field officer visits you for this loan.')).toBeInTheDocument();
@@ -54,37 +61,37 @@ describe('the demo, every rung of the ladder', () => {
     expect(world().applications).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Use sample files' }));
     await user.click(screen.getByRole('button', { name: 'Send application' }));
-    expect(await screen.findByRole('region', { name: 'Your application' })).toHaveTextContent('To the federation');
-    expect(world().applications[0]).toMatchObject({ route: 'FEDERATION', selfApplied: true });
+    expect(await screen.findByRole('region', { name: 'Your application' })).toHaveTextContent('From the federation');
+    expect(world().applications[0]).toMatchObject({ societyId: 'soc_fed', memberId: 'mem_fed_001', selfApplied: true });
     expect(world().applications[0]!.documents).toHaveLength(5);
 
-    // The society hears nothing: it is not the society's to decide.
+    // The society hears nothing: the federation member is not the society's.
     await viewAs(user, 'Society Secretary');
     await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.click(within(sidebar()).getByRole('link', { name: /^Applications/ }));
     expect(await screen.findByRole('heading', { name: 'Applications' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Veerappan Pandian' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Rajeswari Natarajan' })).not.toBeInTheDocument();
 
-    // The federation hears, and cannot appraise before the visit.
+    // The federation cannot appraise before the visit.
     await viewAs(user, 'Apex Officer');
-    const direct = await screen.findByRole('dialog', { name: 'A member applied to the federation' });
-    expect(direct).toHaveTextContent('The field officer visits first');
-    await user.click(within(direct).getByRole('button', { name: 'Open the proposal' }));
+    await closePopups(user);
+    await user.click(within(sidebar()).getByRole('link', { name: /^Applications/ }));
+    expect(await screen.findByRole('heading', { name: "Direct members' applications" })).toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: 'Rajeswari Natarajan' }));
     expect(await screen.findByText('Waiting for the field officer to visit the member.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Record appraisal' })).not.toBeInTheDocument();
-    await user.click(within(sidebar()).getByRole('link', { name: /^Funding requests/ }));
-    expect(await screen.findByRole('region', { name: 'Direct applications' })).toHaveTextContent('Waiting for the field visit');
 
-    // The field officer is told, goes, captures the geo-tag and adds a photo.
+    // The same field officer is told, goes, captures the geo-tag and adds a photo.
     await viewAs(user, 'Field Officer');
     await waitFor(() => expect(router.state.location.pathname).toBe('/visits'));
     const proposal = await screen.findByRole('dialog', { name: 'New loan proposal' });
+    expect(proposal).toHaveTextContent('a member of the federation itself');
     await user.click(within(proposal).getByRole('button', { name: 'Start the visit' }));
     await user.click(await screen.findByRole('button', { name: 'Capture location' }));
     expect(await screen.findByText('Demo location')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add a sample photo' }));
-    await user.type(screen.getByLabelText('3 · What you saw'), 'Shop open, stock as stated');
+    await user.type(screen.getByLabelText('3 · What you saw'), 'House plot as stated');
     await user.click(screen.getByRole('button', { name: 'Complete visit' }));
     await waitFor(() => expect(world().applications[0]!.fieldVisit).toBeDefined());
     expect(world().applications[0]!.fieldVisit).toMatchObject({ officerId: 'usr_officer', locationSource: 'DEMO' });
@@ -94,92 +101,79 @@ describe('the demo, every rung of the ladder', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    // The federation is told, sees the visit, appraises and approves, and goes on to the terms.
+    // The federation is told, sees the visit, appraises and approves: no batch, no tranche.
     await viewAs(user, 'Apex Officer');
     const visited = await screen.findByRole('dialog', { name: 'Field visit done' });
     await user.click(within(visited).getByRole('button', { name: 'Open the proposal' }));
-    expect(await screen.findByRole('region', { name: 'Field visit' })).toHaveTextContent('Shop open, stock as stated');
+    expect(await screen.findByRole('region', { name: 'Field visit' })).toHaveTextContent('House plot as stated');
     expect(screen.getByRole('region', { name: 'Documents' })).toHaveTextContent('Aadhaar card');
     await user.type(await screen.findByLabelText('Monthly income (₹)'), '80000');
     await user.click(screen.getByRole('button', { name: 'Record appraisal' }));
     const decision = await screen.findByRole('region', { name: 'Decision' });
     await user.click(within(decision).getByRole('button', { name: /^Approve ₹1,50,000$/ }));
-    await waitFor(() => expect(world().pools).toHaveLength(1));
-    expect(world().pools[0]).toMatchObject({ status: 'UNDER_APEX_REVIEW', applicationIds: ['app_001'] });
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/apex/requests/${world().pools[0]!.id}`));
-    expect(await screen.findByRole('region', { name: 'Terms' })).toBeInTheDocument();
+    const payout = await screen.findByRole('region', { name: 'Pay out' });
+    expect(world().pools).toHaveLength(0);
+    expect(fundingRequests(world())).toHaveLength(0);
 
     // The General Manager and the Assistant Registrar see it and can change nothing.
     for (const role of ['General Manager', 'Assistant Registrar']) {
       await viewAs(user, role);
       expect(await within(sidebar().parentElement!).findByText('Read only')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('region', { name: 'Terms' })).not.toBeInTheDocument());
-      expect(await screen.findByRole('region', { name: 'The request' })).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Pay out' })).not.toBeInTheDocument());
+      expect(await screen.findByText(/Waiting for the apex officer to pay it out/)).toBeInTheDocument();
     }
 
-    // The apex officer sanctions any amount, and is told nothing they did not ask for.
+    // The apex officer pays it out from the federation's own funds.
     await viewAs(user, 'Apex Officer');
-    const terms = await screen.findByRole('region', { name: 'Terms' });
-    await user.click(within(terms).getByRole('button', { name: /^Sanction ₹1,50,000$/ }));
-    await waitFor(() => expect(Object.values(world().tranches)).toHaveLength(1));
-    expect(Object.values(world().tranches)[0]!.tranche.sanctionedAmount).toBe(15_000_000);
-    expect(await screen.findByRole('heading', { name: /^Sanctioned as/ })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    // The secretary draws down and pays out.
-    await viewAs(user, 'Society Secretary');
     await closePopups(user);
-    await user.click(within(sidebar()).getByRole('link', { name: /^Funding/ }));
-    await user.click(await screen.findByRole('link', { name: /^PACF\/SAN/ }));
-    const waiting = await screen.findByRole('region', { name: 'Awaiting disbursement' });
-    await user.click(within(waiting).getByRole('button', { name: 'Draw down and disburse' }));
-    const disburse = await screen.findByRole('dialog', { name: 'Draw down and disburse' });
-    await user.click(within(disburse).getByRole('button', { name: 'Disburse 1 loan' }));
+    await user.click(within(await screen.findByRole('region', { name: 'Pay out' })).getByRole('button', { name: /^Pay out ₹1,50,000$/ }));
+    expect(payout).toBeDefined();
     await waitFor(() => expect(Object.values(world().loans)).toHaveLength(1));
-    await user.keyboard('{Escape}');
+    const loan = Object.values(world().loans)[0]!.loan;
+    expect(loan).toMatchObject({ societyId: 'soc_fed', principal: 15_000_000 });
+    expect(loan.trancheId).toBeUndefined();
+    expect(Object.values(world().tranches)).toHaveLength(0);
+    expect(await screen.findByText(/from the federation’s own funds|from the federation's own funds/)).toBeInTheDocument();
 
-    // The member pays by UPI: payment successful, a real receipt.
+    // The member pays by UPI, to the federation: payment successful, a real receipt.
     await viewAs(user, 'Member');
+    act(() => store.getState().switchUser('usr_member_fed'));
     await closePopups(user);
     await user.click(await screen.findByRole('button', { name: 'Pay now' }));
     const pay = await screen.findByRole('dialog', { name: 'Make a payment' });
     await user.click(within(pay).getByRole('button', { name: 'Continue' }));
     const upi = await screen.findByRole('dialog', { name: 'Pay by UPI' });
+    expect(upi).toHaveTextContent('Ponni Apex Credit Federation');
     await user.click(within(upi).getByRole('button', { name: /^Pay ₹/ }));
     const done = await screen.findByRole('dialog', { name: 'Payment successful' });
     expect(done).toHaveTextContent('UPI reference');
     await user.click(within(done).getByRole('button', { name: 'Done' }));
     const receipt = Object.values(world().loans)[0]!.receipts[0]!;
-    expect(receipt).toMatchObject({ mode: 'UPI', recordedBy: 'usr_member' });
+    expect(receipt).toMatchObject({ mode: 'UPI', recordedBy: 'usr_member_fed' });
 
-    // The society hears at once, and the books hold.
-    await viewAs(user, 'Society Secretary');
+    // The federation hears at once, the society does not, and the books hold.
+    await viewAs(user, 'Apex Officer');
     const paid = await screen.findByRole('dialog', { name: 'Payment received by UPI' });
-    expect(paid).toHaveTextContent('Veerappan Pandian paid');
+    expect(paid).toHaveTextContent('Rajeswari Natarajan paid');
     await closePopups(user);
-
-    // Paid before it fell due: the society can send it on to the federation now.
-    await user.click(within(sidebar()).getByRole('link', { name: /^Funding/ }));
-    await user.click(await screen.findByRole('link', { name: /^PACF\/SAN/ }));
-    const next = await screen.findByRole('region', { name: 'Next remittance' });
-    await user.click(within(next).getByRole('button', { name: 'Pay advance to the federation' }));
-    const send = await screen.findByRole('dialog', { name: 'Pay advance to the federation' });
-    await user.click(within(send).getByRole('button', { name: /^Pay ₹/ }));
-    await waitFor(() => expect(Object.values(world().tranches)[0]!.advancePaid).toBe(receipt.amount));
-    expect(within(next).getByText('Already paid in advance')).toBeInTheDocument();
-    expect(within(next).queryByRole('button', { name: 'Pay advance to the federation' })).not.toBeInTheDocument();
-
-    // The member's schedule shows it paid.
-    await viewAs(user, 'Member');
-    await closePopups(user);
-    await user.click(await screen.findByRole('link', { name: /schedule/i }));
-    const schedule = await screen.findByRole('table', { name: 'Your repayment schedule' });
-    expect(within(schedule).getByRole('columnheader', { name: 'Paid' })).toBeInTheDocument();
-    expect(within(schedule).getAllByRole('row')[1]).toHaveTextContent('in advance');
-    expect(within(schedule).getAllByRole('row')[1]).toHaveTextContent('Paid');
+    await viewAs(user, 'Society Secretary');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(balanceOf(journalOf(world(), 'soc_fed'), ACCOUNTS.LOANS_RECEIVABLE)).toBe(15_000_000);
+    expect(balanceOf(journalOf(world(), 'soc_fed'), ACCOUNTS.FEDERATION_PAYABLE)).toBe(0);
     expect(selectInvariantHealth(world()).ok).toBe(true);
   }, 60_000);
+
+  it('offers the society member no way to apply to the federation', async () => {
+    const { user, store } = renderApp('/me/apply', (s) => s.getState().switchUser('usr_member'), DEMO);
+    expect(await screen.findByLabelText('Lender: Annapoorani Credit Society')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /^The federation/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use sample files' }));
+    await user.type(screen.getByLabelText('How much do you need? (₹)'), '40000');
+    await user.click(screen.getByRole('button', { name: 'Send application' }));
+    await waitFor(() => expect(store.getState().world.applications).toHaveLength(1));
+    expect(store.getState().world.applications[0]).toMatchObject({ societyId: 'soc_1', memberId: 'mem_001' });
+  });
 
   it('leaves a society’s batch with the secretary until it is submitted', async () => {
     const { store, user } = renderApp('/applications/app_900', (s) => {
@@ -207,12 +201,13 @@ const remittancePreviewDate = (on: string) => {
 };
 
 describe('the ladder’s rules, in the reducer', () => {
-  const start = (purpose: LoanPurpose = 'MORTGAGE', requestedAmount = 4_000_000, route: ApplicationRoute = 'SOCIETY') => {
+  const start = (purpose: LoanPurpose = 'MORTGAGE', requestedAmount = 4_000_000, member: 'SOCIETY' | 'FEDERATION' = 'SOCIETY') => {
     const { store } = renderApp('/', undefined, DEMO);
     const on = store.getState().world.clock;
     const apply: WorldEvent = {
-      type: 'APPLICATION_SUBMITTED', on, applicationId: 'app_900', memberId: 'mem_001',
-      requestedAmount, requestedTenureMonths: 24, purpose, route, recordedBy: 'usr_member',
+      type: 'APPLICATION_SUBMITTED', on, applicationId: 'app_900',
+      ...(member === 'FEDERATION' ? { memberId: 'mem_fed_001', recordedBy: 'usr_member_fed' } : { memberId: 'mem_001', recordedBy: 'usr_member' }),
+      requestedAmount, requestedTenureMonths: 24, purpose,
     };
     return { store, on, world: applyEvent(store.getState().world, apply) };
   };
@@ -268,9 +263,11 @@ describe('the ladder’s rules, in the reducer', () => {
     expect(() => start('CONSTRUCTION', MAX + 100)).toThrow(/a loan must be between ₹5,000 and ₹50,00,000/);
   });
 
-  it('gives an application addressed to the federation to the federation alone', () => {
+  it('gives a federation member\'s application to the federation alone, and the same field officer the visit', () => {
     const { world, on } = start('MORTGAGE', 4_000_000, 'FEDERATION');
-    expect(noticesFor(world, 'usr_apex').map((n) => n.kind)).toEqual(['DIRECT']);
+    expect(noticesFor(world, 'usr_officer').map((n) => n.kind)).toEqual(['VISIT_DUE']);
+    expect(fieldVisits(world, 'soc_1').due.map((r) => r.lender)).toEqual(['FEDERATION']);
+    expect(noticesFor(world, 'usr_apex')).toHaveLength(0);
     expect(noticesFor(world, 'usr_secretary')).toHaveLength(0);
     const visited = applyEvent(world, visit(on, 'usr_officer'));
     expect(noticesFor(visited, 'usr_apex').map((n) => n.kind)).toEqual(['VISITED']);
@@ -278,6 +275,36 @@ describe('the ladder’s rules, in the reducer', () => {
     expect(() => applyEvent(visited, appraise(on, 'usr_secretary'))).toThrow(WorldError);
     expect(() => applyEvent(visited, appraise(on, 'usr_gm'))).toThrow(WorldError);
     expect(applyEvent(visited, appraise(on, 'usr_apex')).applications.at(-1)!.status).toBe('UNDER_APPRAISAL');
+  });
+
+  it('lets the federation pay out its own member from its own funds, with no batch or tranche', () => {
+    const { world, on } = start('MORTGAGE', 4_000_000, 'FEDERATION');
+    const approved = [
+      visit(on, 'usr_officer'),
+      appraise(on, 'usr_apex'),
+      { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: 4_000_000, tenureMonths: 24, recordedBy: 'usr_apex' } as WorldEvent,
+    ].reduce(applyEvent, world);
+    const payout = (recordedBy: string, extra: Partial<WorldEvent> = {}): WorldEvent =>
+      ({ type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', firstDueOn: remittancePreviewDate(on), recordedBy, ...extra }) as WorldEvent;
+    // Nobody but the federation pays out, and never out of a tranche.
+    expect(() => applyEvent(approved, payout('usr_secretary'))).toThrow(WorldError);
+    expect(() => applyEvent(approved, payout('usr_gm'))).toThrow(WorldError);
+    expect(() => applyEvent(approved, payout('usr_apex', { trancheId: 'trn_01' } as Partial<WorldEvent>))).toThrow(/own funds/);
+    // No batch for the federation's own members.
+    expect(() =>
+      applyEvent(approved, { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'X/1', applicationIds: ['app_900'], recordedBy: 'usr_apex' }),
+    ).toThrow(WorldError);
+    const paid = applyEvent(approved, payout('usr_apex'));
+    expect(paid.loans.loan_900!.loan).toMatchObject({ societyId: 'soc_fed', principal: 4_000_000 });
+    expect(paid.loans.loan_900!.loan.trancheId).toBeUndefined();
+    expect(balanceOf(journalOf(paid, 'soc_fed'), ACCOUNTS.LOANS_RECEIVABLE)).toBe(4_000_000);
+    expect(balanceOf(journalOf(paid, 'soc_fed'), ACCOUNTS.CASH)).toBe(1_000_000_000 - 4_000_000);
+    // Its member pays it by UPI, and all the interest is the federation's.
+    const upi = paymentEvent(paid, { loanId: 'loan_900', amount: 200_000, mode: 'UPI', source: 'CASH', electPrepayment: false }, 'usr_member_fed');
+    const repaid = applyEvent(paid, { ...upi, upiRef: '123456789012' } as WorldEvent);
+    expect(repaid.loans.loan_900!.receipts[0]!.reconciliation.federation.wholesaleInterestShare).toBe(0);
+    expect(noticesFor(repaid, 'usr_apex').map((n) => n.kind)).toContain('PAYMENT');
+    expect(noticesFor(repaid, 'usr_secretary')).toHaveLength(0);
   });
 
   it('keeps the apex officer out of an application addressed to the society', () => {

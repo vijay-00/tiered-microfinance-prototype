@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  ChartPie,
   Building2,
   FileBarChart,
   FilePlus2,
@@ -29,6 +30,10 @@ export interface NavItem {
 export interface NavGroup {
   label?: string;
   items: NavItem[];
+  /** Shown only where the federation keeps its own book of direct members. */
+  federationBook?: true;
+  /** Kept out of the menu for now; its pages still open from links. */
+  hidden?: true;
 }
 
 export const NAV: Record<Tier, NavGroup[]> = {
@@ -51,6 +56,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
     },
     {
       label: 'Books',
+      hidden: true,
       items: [
         { to: '/ledger', label: 'Ledger', icon: BookOpen, end: true },
         { to: '/ledger/statements', label: 'Statements', icon: Scale },
@@ -60,12 +66,29 @@ export const NAV: Record<Tier, NavGroup[]> = {
     { label: 'Admin', items: [{ to: '/settings', label: 'Settings', icon: Settings }] },
   ],
   apex: [
-    { items: [{ to: '/apex', label: 'Exposure', icon: LayoutDashboard, end: true }] },
+    {
+      items: [
+        { to: '/apex/analytics', label: 'Analytics', icon: ChartPie },
+        { to: '/apex', label: 'Exposure', icon: LayoutDashboard, end: true },
+      ],
+    },
     {
       label: 'Lending',
       items: [
         { to: '/apex/requests', label: 'Funding requests', icon: Inbox },
         { to: '/apex/societies', label: 'Societies', icon: Building2 },
+      ],
+    },
+    {
+      // The federation's own book: members it lends to directly, as their society.
+      label: 'Direct members',
+      federationBook: true,
+      items: [
+        { to: '/members', label: 'Members', icon: Users },
+        { to: '/applications', label: 'Applications', icon: FileText },
+        { to: '/collections', label: 'Collections', icon: HandCoins },
+        { to: '/ledger', label: 'Ledger', icon: BookOpen, end: true },
+        { to: '/ledger/statements', label: 'Statements', icon: Scale },
       ],
     },
   ],

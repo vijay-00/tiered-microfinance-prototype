@@ -1,6 +1,6 @@
 import { compareISO, financialYear } from '@/domain/dates';
 import { collectionsQueue } from '@/domain/servicing';
-import type { ApplicationRoute, AttachedDocument, ID, ISODate, LoanPurpose, Paise, PaymentMode } from '@/domain/types';
+import type { AttachedDocument, ID, ISODate, LoanPurpose, Paise, PaymentMode } from '@/domain/types';
 import type { ReceiptSource } from '@/domain/reconciliation';
 import {
   applyEvent,
@@ -130,6 +130,15 @@ export function dueTodayEvents(world: WorldState, societyId: ID, recordedBy: ID)
 }
 
 /**
+ * Who records money for these books: the society's secretary, or on the
+ * federation's own book of direct members, its apex officer.
+ */
+export function deskOf(state: WorldState, societyId: ID): ID | undefined {
+  const book = state.societies.find((s) => s.id === societyId)?.kind === 'FEDERATION';
+  return state.users.find((u) => (book ? u.role === 'APEX_OFFICER' : u.role === 'SECRETARY' && u.societyId === societyId))?.id;
+}
+
+/**
  * The clock moved to `to`. Money a member paid ahead meets each instalment on
  * the day it falls due, so paying early never turns into paying late.
  */
@@ -151,7 +160,7 @@ export function clockEvents(world: WorldState, to: ISODate): WorldEvent[] {
     for (const { loan } of holders) {
       const position = positionOf(state, loan.id);
       const amount = Math.min(position.unappliedReceipts, position.totalDueNow);
-      const secretary = state.users.find((u) => u.role === 'SECRETARY' && u.societyId === loan.societyId)?.id;
+      const secretary = deskOf(state, loan.societyId);
       if (amount > 0 && secretary) {
         emit(paymentEvent(state, { loanId: loan.id, amount, mode: 'CASH', source: 'ADVANCE', electPrepayment: false }, secretary));
       }
@@ -176,8 +185,7 @@ export function catchUpEvents(world: WorldState, until: ISODate): { events: Worl
     state = applyEvent(state, event);
     events.push(event);
   };
-  const secretaryOf = (societyId: ID) =>
-    state.users.find((u) => u.role === 'SECRETARY' && u.societyId === societyId)?.id;
+  const secretaryOf = (societyId: ID) => deskOf(state, societyId);
 
   for (let day = nextDueDate(state); day && compareISO(day, until) <= 0; day = nextDueDate(state)) {
     emit({ type: 'CLOCK_ADVANCED', to: day });
@@ -256,7 +264,6 @@ export interface SubmitApplicationInput {
   requestedAmount: Paise;
   requestedTenureMonths: number;
   purpose: LoanPurpose;
-  route?: ApplicationRoute;
   documents?: AttachedDocument[];
 }
 
@@ -340,17 +347,19 @@ export function savePoolEvents(
   return { poolId, events };
 }
 
-/** The batch of one the federation opens for an application it approved itself, already under its review. */
-export function directPoolEvents(world: WorldState, societyId: ID, applicationId: ID, recordedBy: ID): { poolId: ID; events: WorldEvent[] } {
-  const on = world.clock;
-  const poolId = nextPoolId(world);
+/**
+ * The federation paying out an approved loan to one of its own direct members,
+ * from its own funds: one disbursement, no batch, no drawdown.
+ */
+export function directDisburseEvent(
+  world: WorldState,
+  input: { applicationId: ID; firstDueOn: ISODate },
+  recordedBy: ID,
+): { loanId: ID; event: WorldEvent } {
+  const loanId = loanIdFor(world, input.applicationId, new Set());
   return {
-    poolId,
-    events: [
-      { type: 'POOL_CREATED', on, poolId, reference: nextPoolReference(world, societyId), applicationIds: [applicationId], directFor: societyId, recordedBy },
-      { type: 'POOL_STATUS_CHANGED', on, poolId, to: 'SUBMITTED', recordedBy },
-      { type: 'POOL_STATUS_CHANGED', on, poolId, to: 'UNDER_APEX_REVIEW', recordedBy },
-    ],
+    loanId,
+    event: { type: 'LOAN_DISBURSED', on: world.clock, loanId, applicationId: input.applicationId, firstDueOn: input.firstDueOn, recordedBy },
   };
 }
 

@@ -23,7 +23,8 @@ export const applicationMachine: Machine<ApplicationStatus> = {
   DRAFT: ['SUBMITTED'],
   SUBMITTED: ['UNDER_APPRAISAL'],
   UNDER_APPRAISAL: ['APPROVED', 'REJECTED'],
-  APPROVED: ['POOLED'],
+  // Straight to DISBURSED only on the federation's own book, which pays out with no batch.
+  APPROVED: ['POOLED', 'DISBURSED'],
   REJECTED: [],
   // Back to APPROVED when removed from a pool before submission, or released
   // from a declined pool, or dropped while re-scoping an under-sanctioned one.

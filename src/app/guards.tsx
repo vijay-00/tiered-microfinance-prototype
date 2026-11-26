@@ -4,10 +4,10 @@ import { useAppStore } from '@/store/context';
 import { selectRoleInfo } from '@/store/selectors';
 import type { Tier } from './roles';
 
-/** Sends a role to its own home if it opens a screen from another tier. */
-export function RequireTier({ tier, children }: { tier: Tier; children: ReactNode }) {
+/** Sends a role to its own home if it opens a screen none of its tiers may see. */
+export function RequireTier({ tiers, children }: { tiers: readonly Tier[]; children: ReactNode }) {
   const info = useAppStore(selectRoleInfo);
-  if (info.tier !== tier) return <Navigate to={info.home} replace />;
+  if (!tiers.includes(info.tier)) return <Navigate to={info.home} replace />;
   return <>{children}</>;
 }
 

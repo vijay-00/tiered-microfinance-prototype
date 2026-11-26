@@ -1,27 +1,26 @@
-import { CalendarDays, Check, ChevronRight, CircleAlert, Clock, Info } from 'lucide-react';
+import { CalendarDays, Check, CircleAlert, Clock, HandCoins, Landmark, PiggyBank, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoadingTiles } from '@/components/LoadingTiles';
-import { MoneyText } from '@/components/finance/MoneyText';
-import { StatTile } from '@/components/finance/StatTile';
 import { daysBetween } from '@/domain/dates';
 import { ACCOUNTS } from '@/domain/ledger';
-import { formatBps } from '@/domain/money';
+import { formatPaise } from '@/domain/money';
+import type { ApplicationStage } from '@/domain/origination';
 import { monthLabel, type SocietyDashboard } from '@/domain/reporting';
-import { BigMoney, Money, PageHead, Pill } from '@/features/apex/glass';
-import { AgeingBar, BUCKET_TONE } from '@/features/reports/AgeingPanel';
+import { ActivityList, Headline, MiniStat, RingDonut, TrendCard } from '@/features/apex/boards';
+import { PageHead, Pill } from '@/features/apex/glass';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateLong, plural } from '@/lib/format';
-import { percent } from '@/lib/labels';
+import { percent, PURPOSE_LABEL } from '@/lib/labels';
 import { tAccountHref, traceHref } from '@/lib/ledgerLinks';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
 import { selectCurrentUser } from '@/store/selectors';
 
 /**
- * The society's position at a glance. Every amount is a link: a balance opens
- * the journal lines that make it, a figure not yet in the books opens the
- * schedule or report it comes from. Nothing here is more than two clicks from
- * the entries behind it.
+ * The society's position at a glance, laid out like the reference: the four
+ * balances, the next remittance, a chart whose filter picks what to look at,
+ * how the loans stand, what happened lately and the latest applications.
+ * Each figure appears once, and every amount is a link to what makes it.
  */
 export function SocietyDashboardPage() {
   const user = useAppStore(selectCurrentUser);
@@ -48,277 +47,284 @@ export function SocietyDashboardPage() {
         <LoadingTiles count={8} className="sm:grid-cols-2 xl:grid-cols-4" />
       ) : (
         <div aria-busy={loading} className={cn('g-dash', loading && 'opacity-80 transition-opacity')}>
-          <Margin data={data} />
-          <NextRemittance data={data} />
           <Books data={data} />
-          <Earnings data={data} />
+          <NextRemittance data={data} />
+          <Income data={data} />
           <Ageing data={data} />
+          <Recent societyId={societyId} />
+          <LatestApplications societyId={societyId} />
         </div>
       )}
     </>
   );
 }
 
-function Margin({ data }: { data: SocietyDashboard }) {
-  const { margin } = data;
-  const close = Math.abs(margin.difference) <= 100;
-  const share = margin.theoretical > 0 ? Math.max(0, Math.min(1, margin.realised.value / margin.theoretical)) : undefined;
-  const behind = margin.scheduledRetail - margin.receivedRetail.value;
+function Books({ data }: { data: SocietyDashboard }) {
+  const { books, summary } = data;
+  const tiles = [
+    { label: 'Loans outstanding', figure: books.loansOutstanding, tone: 'purple', icon: <HandCoins aria-hidden /> },
+    { label: 'Owed to the federation', figure: books.federationPayable, tone: 'blue', icon: <Landmark aria-hidden /> },
+    { label: summary.liquidityBreach ? 'Cash and bank, below zero' : 'Cash and bank', figure: books.cash, tone: 'coral', icon: <Wallet aria-hidden /> },
+    { label: 'Advances held for members', figure: books.advancesHeld, tone: 'orange', icon: <PiggyBank aria-hidden /> },
+  ];
   return (
-    <Link to="/reports" className="g-card g-blur g-s8 block transition-shadow hover:shadow-lg">
-      <div className="g-cardhead">
-        <span className="g-lbl">Realised against theoretical margin · this year</span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold whitespace-nowrap text-[var(--g-accent)]">
-          Margin report <ChevronRight size={14} aria-hidden />
-        </span>
-      </div>
-      <BigMoney paise={margin.realised.value} />
-      <div className="g-sub">
-        {margin.theoretical === 0 && margin.realised.value === 0 ? (
-          'Nothing has fallen due yet'
-        ) : close ? (
-          'On schedule: members paid what the schedules promised'
-        ) : margin.difference < 0 ? (
-          <>
-            <b className="g-neg num">
-              <Money paise={-margin.difference} /> below
-            </b>{' '}
-            what the schedules promised
-          </>
-        ) : (
-          <>
-            <b className="num">
-              <Money paise={margin.difference} /> above
-            </b>{' '}
-            what the schedules promised
-          </>
-        )}
-      </div>
-      {share !== undefined ? (
-        <>
-          <div className="g-bar mt-6" style={{ height: 10 }} aria-hidden>
-            <span style={{ width: `${share * 100}%`, background: 'var(--g-accent)', borderRadius: 999 }} />
+    <div className="g-tiles g-s12">
+      {tiles.map((t) => (
+        <Link key={t.label} to={traceHref(t.figure.trace)} className={`g-tile ${t.tone}`} title="The journal lines behind this balance">
+          <span className="g-tile-icon">{t.icon}</span>
+          <div className="g-tile-text">
+            <p>{t.label}</p>
+            <p className="num">{formatPaise(t.figure.value)}</p>
           </div>
-          <div className="g-limh mt-2.5">
-            <span>
-              <b className="g-strong">{Math.round(share * 100)}%</b> of the theoretical margin realised
-            </span>
-            <span className="num">
-              Theoretical <MoneyText paise={margin.theoretical} />
-            </span>
-          </div>
-        </>
-      ) : null}
-      {behind > 100 ? (
-        <p className="g-sub mt-4 flex items-start gap-2 border-t pt-3" style={{ borderColor: 'var(--g-line2)' }}>
-          <Info size={14} className="mt-0.5 shrink-0 text-[var(--g-warn)]" aria-hidden />
-          <span>
-            Members are <Money paise={behind} /> behind on interest; it comes back as they catch up, with penal interest on top.
-          </span>
-        </p>
-      ) : null}
-    </Link>
+        </Link>
+      ))}
+    </div>
   );
 }
 
+/** The one thing the secretary owes next, as a slim strip with its action. */
 function NextRemittance({ data }: { data: SocietyDashboard }) {
   const next = data.summary.nextRemittance;
   const clock = useAppStore((s) => s.world.clock);
   const federation = useAppStore((s) => s.world.federation);
   const inDays = next ? daysBetween(clock, next.dueOn) : 0;
   return (
-    <section className="g-card g-blur g-s4 g-col" aria-label="Next remittance to the federation">
-      <div className="g-cardhead">
-        <span className="g-lbl">Next remittance</span>
-        {next ? (
-          <Pill tone={next.overdue ? 'bad' : 'neutral'} icon={<Clock aria-hidden />}>
-            {next.overdue ? `${plural(-inDays, 'day')} overdue` : inDays === 0 ? 'Due today' : `In ${plural(inDays, 'day')}`}
-          </Pill>
-        ) : null}
+    <section className="g-card g-s12 g-strip" aria-label="Next remittance to the federation">
+      <span className={cn('g-strip-icon', next?.overdue && 'bad')}>
+        <CalendarDays size={22} aria-hidden />
+      </span>
+      <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+        <p style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Next remittance to {federation.name.replace(/ Credit Federation$/, '')}</p>
+        <p className="g-sub" style={{ margin: 0 }}>
+          {next ? (
+            <>
+              {next.overdue ? 'Overdue since' : 'Due'} {formatDate(next.dueOn)} · Tranche {next.sanctionRef}
+            </>
+          ) : (
+            'No tranche is being serviced.'
+          )}
+        </p>
       </div>
       {next ? (
         <>
-          <div className="g-mid num">
-            <Money paise={next.due.totalDue} />
-          </div>
-          <div className="g-sub inline-flex items-center gap-1.5">
-            <CalendarDays size={14} aria-hidden /> {next.overdue ? 'Overdue since' : 'Due'} {formatDate(next.dueOn)} · to{' '}
-            {federation.name.replace(/ Credit Federation$/, '')}
-          </div>
-          <div className="g-foot">
-            <span>Tranche {next.sanctionRef}</span>
-            <Link to={`/tranches/${next.trancheId}`} className="g-btn sm">
-              Review
-            </Link>
-          </div>
+          <b className="g-fig num" style={{ fontSize: 26 }}>{formatPaise(next.due.totalDue)}</b>
+          <Pill tone={next.overdue ? 'bad' : 'neutral'} icon={<Clock aria-hidden />}>
+            {next.overdue ? `${plural(-inDays, 'day')} overdue` : inDays === 0 ? 'Due today' : `In ${plural(inDays, 'day')}`}
+          </Pill>
+          <Link to={`/tranches/${next.trancheId}`} className="g-btn pri">
+            Review
+          </Link>
         </>
       ) : (
-        <>
-          <div className="g-mid">None due</div>
-          <div className="g-sub">No tranche is being serviced.</div>
-        </>
+        <b className="g-fig" style={{ fontSize: 22 }}>None due</b>
       )}
     </section>
   );
 }
 
-function Books({ data }: { data: SocietyDashboard }) {
-  const { books, summary } = data;
+const IN = '#8e54e9';
+const OUT = '#f7a76b';
+
+/**
+ * Income, laid out like the reference: the year's two earnings on the left,
+ * interest in from members against interest out to the federation by week,
+ * month or year, and four figures along the bottom that appear nowhere else.
+ */
+function Income({ data }: { data: SocietyDashboard }) {
+  const { earnings, margin, collections, summary } = data;
+  const realised = margin.theoretical > 0 ? margin.realised.value / margin.theoretical : undefined;
   return (
-    <>
-      <StatTile
-        className="g-s3"
-        label="Loans outstanding"
-        href={traceHref(books.loansOutstanding.trace)}
-        value={<MoneyText paise={books.loansOutstanding.value} />}
-        detail={`${plural(summary.activeLoans, 'active loan')}, ${summary.closedLoans} closed`}
-      />
-      <StatTile
-        className="g-s3"
-        label="Owed to the federation"
-        href={traceHref(books.federationPayable.trace)}
-        value={<MoneyText paise={books.federationPayable.value} />}
-        detail="Principal outstanding on tranches"
-      />
-      <StatTile
-        className="g-s3"
-        label="Cash and bank"
-        href={traceHref(books.cash.trace)}
-        value={<MoneyText paise={books.cash.value} />}
-        tone={summary.liquidityBreach ? 'bad' : 'neutral'}
-        detail={summary.liquidityBreach ? 'Below zero: a liquidity breach' : "Including the society's reserves"}
-      />
-      <StatTile
-        className="g-s3"
-        label="Advances held for members"
-        href={traceHref(books.advancesHeld.trace)}
-        value={<MoneyText paise={books.advancesHeld.value} />}
-        detail="Paid ahead, applied as instalments fall due"
-      />
-    </>
+    <TrendCard
+      title="Income"
+      sub="What the society earns on its loans"
+      label="Income"
+      figures={
+        <>
+          <Link to={traceHref(earnings.year.trace)} title="The journal lines behind this figure">
+            <Headline label="Net interest income, this year" value={formatPaise(earnings.year.value)} />
+          </Link>
+          <Link to={traceHref(earnings.penalAndFeesYear.trace)} title="The journal lines behind this figure">
+            <Headline label="Penal interest and fees, this year" value={formatPaise(earnings.penalAndFeesYear.value)} />
+          </Link>
+        </>
+      }
+      action={
+        <Link to="/collections" className="g-btn pri lg">
+          Record a payment
+        </Link>
+      }
+      series={[
+        { key: 'fromMembers', name: 'From members', color: IN },
+        { key: 'toFederation', name: 'To the federation', color: OUT },
+      ]}
+      data={data.interestBy}
+      chartLabel={(p) => `Interest from members and interest paid to the federation, ${p}; the gap between them is the margin the society keeps`}
+      format={formatPaise}
+      stats={
+        <>
+          <Link to={traceHref(earnings.month.trace)} title="Net interest income this month: the journal lines behind it">
+            <MiniStat mark="₹" color="#e8455e" label="Net interest, this month" value={formatPaise(earnings.month.value)} />
+          </Link>
+          <Link to="/reports" title="Realised against theoretical margin, this year">
+            <MiniStat mark="M" color="#8b5cf6" label={realised !== undefined ? `Margin realised of ${formatPaise(margin.theoretical)}` : 'Margin realised'} value={realised !== undefined ? percent(Math.min(realised, 9.99)) : 'Nothing due'} />
+          </Link>
+          <Link to={collections ? `/reports?tab=collections&month=${collections.month}` : '/reports?tab=collections'} title="Collection efficiency: paid against what fell due">
+            <MiniStat mark="%" color="#2f4fd0" label={collections ? `Collection rate, ${monthLabel(collections.from)}` : 'Collection rate'} value={collections?.rate !== undefined ? percent(collections.rate, 1) : '–'} />
+          </Link>
+          <Link to="/collections">
+            <MiniStat mark="✓" color="#1f9e6a" label="Due today" value={summary.dueToday.count ? plural(summary.dueToday.count, 'instalment') : 'Nothing'} />
+          </Link>
+        </>
+      }
+    />
   );
 }
 
-function Earnings({ data }: { data: SocietyDashboard }) {
-  const { earnings, summary, collections } = data;
-  const rateTone = collections?.rate === undefined ? 'neutral' : collections.rate >= 0.98 ? 'good' : collections.rate >= 0.9 ? 'warn' : 'bad';
-  return (
-    <>
-      <StatTile
-        className="g-s3"
-        label="Net interest income, this month"
-        href={traceHref(earnings.month.trace)}
-        value={<MoneyText paise={earnings.month.value} />}
-        tone={earnings.month.value < 0 ? 'bad' : 'neutral'}
-        detail={`Since ${formatDate(earnings.month.trace.from!)}: member interest less federation interest`}
-      />
-      <StatTile
-        className="g-s3"
-        label="Net interest income, this year"
-        href={traceHref(earnings.year.trace)}
-        value={<MoneyText paise={earnings.year.value} />}
-        detail={`Financial year from ${formatDate(earnings.year.trace.from!)}`}
-      />
-      <StatTile
-        className="g-s3"
-        label="Penal interest and fees, this year"
-        href={traceHref(earnings.penalAndFeesYear.trace)}
-        value={<MoneyText paise={earnings.penalAndFeesYear.value} />}
-        detail="Kept by the society in full"
-      />
-      <section className="ui-card ui-stat g-s3 relative rounded-lg border bg-card" aria-label="Overdue">
-        <div className="flex items-center justify-between gap-2">
-          <Link to="/reports?tab=ageing" className="ui-stat-label text-xs font-medium text-muted-foreground hover:underline">
-            Overdue
-          </Link>
-          {summary.overdue.count > 0 ? (
-            <Pill tone="bad" icon={<CircleAlert aria-hidden />}>
-              Action needed
-            </Pill>
-          ) : (
-            <Pill tone="good" icon={<Check aria-hidden />}>
-              All current
-            </Pill>
-          )}
-        </div>
-        <p className="ui-stat-value mt-1 text-xl font-semibold tabular-nums">{plural(summary.overdue.count, 'loan')}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {summary.overdue.count > 0 ? (
-            <>
-              <MoneyText paise={summary.overdue.amount} /> · {summary.accruingPenal} past the grace period
-            </>
-          ) : (
-            'Every member is up to date'
-          )}
-        </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {summary.dueToday.count > 0 ? `${plural(summary.dueToday.count, 'instalment')} due today · ` : null}
-          <Link
-            to={collections ? `/reports?tab=collections&month=${collections.month}` : '/reports?tab=collections'}
-            className="hover:underline"
-          >
-            {collections ? `Collection efficiency, ${monthLabel(collections.from)}` : 'Collection efficiency'}{' '}
-            <b className={cn('tabular-nums', rateTone === 'bad' && 'text-bad', rateTone === 'warn' && 'text-warn')}>
-              {collections?.rate !== undefined ? percent(collections.rate, 1) : '–'}
-            </b>
-          </Link>
-        </p>
-      </section>
-    </>
-  );
-}
+const AGE_COLOR: Record<string, string> = {
+  CURRENT: '#7b5cf0',
+  GRACE: '#fdcb6e',
+  UPTO_30: '#f59a4f',
+  UPTO_60: '#ff7a66',
+  UPTO_90: '#e8455e',
+  OVER_90: '#9f1239',
+};
 
+/** How the loans stand: the share on time in the middle, each bucket opening its loans. */
 function Ageing({ data }: { data: SocietyDashboard }) {
-  const { ageing } = data;
-  const penalRate = useAppStore((s) => s.world.policy.penalRateBps);
+  const { ageing, summary } = data;
   const ties = ageing.total === ageing.ledger.value;
+  const current = ageing.buckets.find((b) => b.key === 'CURRENT')?.amount ?? 0;
+  const parts = ageing.buckets.filter((b) => b.amount > 0).map((b) => ({ name: b.label, value: b.amount, color: AGE_COLOR[b.key] ?? '#c4b5fd' }));
   return (
-    <section className="g-card g-blur g-s12" role="region" aria-label="Ageing">
-      <div className="g-cardhead flex-wrap">
-        <span className="g-lbl">Loans by days past due</span>
-        <span className="flex flex-wrap gap-1.5">
-          <Pill tone={ageing.atRisk.amount > 0 ? 'bad' : 'good'} icon={ageing.atRisk.amount > 0 ? <CircleAlert aria-hidden /> : <Check aria-hidden />}>
-            {percent(ageing.atRisk.share, 1)} past grace
-          </Pill>
-          {ties ? (
-            <Pill tone="good" icon={<Check aria-hidden />}>
-              Ties to the books
-            </Pill>
-          ) : (
-            <Pill tone="bad" icon={<CircleAlert aria-hidden />}>
-              Does not tie to the books
-            </Pill>
-          )}
-        </span>
-      </div>
-      <div className="mt-4">
-        <AgeingBar buckets={ageing.buckets} total={ageing.total} />
-      </div>
-      <ul className="m-0 mt-4 grid list-none grid-cols-2 gap-x-6 gap-y-3 p-0 sm:grid-cols-3 xl:grid-cols-6">
-        {ageing.buckets.map((b) => (
+    <section className="g-card g-s4" aria-label="Ageing">
+      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>How loans stand</h2>
+      <span className="g-sub" style={{ marginTop: 0 }}>{`${plural(summary.activeLoans, 'active loan')}, ${summary.closedLoans} closed`}</span>
+      <RingDonut
+        label={parts.map((p) => `${p.name} ${percent(p.value / ageing.total)}`).join(', ') || 'No loans yet'}
+        parts={parts}
+        center={ageing.total ? percent(current / ageing.total) : '–'}
+        sub="on time"
+      />
+      <p className="g-sub" style={{ textAlign: 'center', margin: '10px 0 4px' }}>
+        {summary.overdue.count > 0 ? (
+          <>
+            <b className="g-neg">{plural(summary.overdue.count, 'loan')}</b> overdue · {formatPaise(summary.overdue.amount)} · {summary.accruingPenal} past the grace period
+          </>
+        ) : (
+          'Every member is up to date'
+        )}
+      </p>
+      <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {ageing.buckets.filter((b) => b.key === 'CURRENT' || b.amount > 0).map((b) => (
           <li key={b.key}>
             <Link
               to={`/reports?tab=ageing&bucket=${b.key}`}
-              className={cn('block rounded-lg px-1 py-0.5 hover:bg-muted', b.amount === 0 && 'opacity-60')}
+              className="hover:bg-[var(--g-subtle)]"
+              style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, padding: '5px 8px', margin: '0 -8px', borderRadius: 10, opacity: b.amount === 0 ? 0.55 : 1 }}
             >
-              <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                <span aria-hidden className={cn('size-2.5 rounded-sm', BUCKET_TONE[b.key])} />
-                {b.label} · {b.loans.length}
-              </span>
-              <b className="mt-0.5 block text-[13px] font-semibold tabular-nums">
-                <MoneyText paise={b.amount} />
-              </b>
+              <span aria-hidden style={{ width: 12, height: 12, borderRadius: 4, background: AGE_COLOR[b.key] ?? '#c4b5fd' }} />
+              {b.label} · {b.loans.length}
+              <b className="num" style={{ marginLeft: 'auto' }}>{formatPaise(b.amount)}</b>
             </Link>
           </li>
         ))}
       </ul>
-      <p className="g-sub mt-4">
-        The buckets add up to{' '}
-        <Link to={tAccountHref(ACCOUNTS.LOANS_RECEIVABLE)} className="underline">
-          Member Loans Receivable
-        </Link>
-        , <MoneyText paise={ageing.ledger.value} />. Penal interest of {formatBps(penalRate)} a year runs on loans past grace.
+      <p className="g-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '12px 0 0' }}>
+        {ties ? <Check size={15} className="text-[var(--g-good)]" aria-hidden /> : <CircleAlert size={15} className="g-neg" aria-hidden />}
+        <span>
+          {ties ? 'Adds up to' : 'Does not add up to'}{' '}
+          <Link to={tAccountHref(ACCOUNTS.LOANS_RECEIVABLE)} className="underline">
+            Member Loans Receivable
+          </Link>
+        </span>
       </p>
+    </section>
+  );
+}
+
+function Recent({ societyId }: { societyId: string }) {
+  const version = useAppStore((s) => s.world.eventCount);
+  const clock = useAppStore((s) => s.world.clock);
+  const repositories = useRepositories();
+  const { data } = useQuery(`society-activity:${societyId}:${version}`, () => repositories.society.getActivity(societyId));
+  return (
+    <section className="g-card g-s5" aria-label="Recent activities">
+      <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 800 }}>Recent activities</h2>
+      <ActivityList items={data ?? []} today={clock} />
+    </section>
+  );
+}
+
+const STAGE_PILL: Record<ApplicationStage, { label: string; color: string }> = {
+  NEEDS_APPRAISAL: { label: 'To appraise', color: '#e84393' },
+  AWAITING_DECISION: { label: 'To decide', color: '#e0580c' },
+  READY_TO_POOL: { label: 'To batch', color: '#7b5cf0' },
+  IN_POOL: { label: 'In a batch', color: '#2f4fd0' },
+  DISBURSED: { label: 'Paid out', color: '#15803d' },
+  REJECTED: { label: 'Turned down', color: '#5d5a70' },
+};
+
+function LatestApplications({ societyId }: { societyId: string }) {
+  const version = useAppStore((s) => s.world.eventCount);
+  const repositories = useRepositories();
+  const { data } = useQuery(`society-latest-apps:${societyId}:${version}`, () => repositories.applications.getQueue(societyId));
+  const rows = data
+    ? Object.values(data)
+        .flat()
+        .sort((a, b) => (a.application.appliedOn < b.application.appliedOn ? 1 : a.application.appliedOn > b.application.appliedOn ? -1 : 0))
+        .slice(0, 5)
+    : [];
+  return (
+    <section className="g-card g-s7" aria-label="Latest applications">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 6 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Latest applications</h2>
+          <span className="g-sub" style={{ marginTop: 0 }}>Where each member’s request stands</span>
+        </div>
+        <Link to="/applications" className="g-btn sm" style={{ background: '#e8455e', color: '#ffffff', borderColor: 'transparent' }}>
+          See all
+        </Link>
+      </div>
+      {rows.length === 0 ? (
+        <p className="g-sub">No applications yet.</p>
+      ) : (
+        <div className="g-scroll">
+          <table className="g-table tight">
+            <caption className="sr-only">The latest applications and where each stands</caption>
+            <thead>
+              <tr>
+                <th scope="col">Member</th>
+                <th scope="col">Loan type</th>
+                <th scope="col" className="r">Amount</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.application.id}>
+                  <td>
+                    <Link to={`/applications/${r.application.id}`} style={{ fontWeight: 800 }}>
+                      {r.memberName}
+                    </Link>
+                    <span className="g-ref" style={{ display: 'block' }}>
+                      Applied {formatDate(r.application.appliedOn)}
+                    </span>
+                  </td>
+                  <td>{PURPOSE_LABEL[r.application.purpose]}</td>
+                  <td className="r num">
+                    <b>{formatPaise(r.amount)}</b>
+                  </td>
+                  <td>
+                    <span style={{ display: 'inline-block', minWidth: 104, padding: '6px 12px', borderRadius: 8, background: STAGE_PILL[r.stage].color, color: '#ffffff', fontSize: 15, fontWeight: 700, textAlign: 'center' }}>
+                      {STAGE_PILL[r.stage].label}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

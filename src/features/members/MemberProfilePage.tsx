@@ -16,14 +16,15 @@ import { formatDate, plural } from '@/lib/format';
 import { PURPOSE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser } from '@/store/selectors';
 
 export function MemberProfilePage() {
   const { memberId = '' } = useParams();
   const user = useAppStore(selectCurrentUser);
   const version = useAppStore((s) => s.world.eventCount);
   const graceDays = useAppStore((s) => s.world.policy.graceDays);
-  const exists = useAppStore((s) => s.world.members.find((m) => m.id === memberId)?.societyId === user.societyId);
+  const bookId = useAppStore(selectBookSocietyId);
+  const exists = useAppStore((s) => s.world.members.find((m) => m.id === memberId)?.societyId === bookId);
   const repositories = useRepositories();
   const { data, error } = useQuery(`member:${memberId}:${version}`, () =>
     exists ? repositories.members.getProfile(memberId) : Promise.reject(new Error('missing')),

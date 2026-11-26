@@ -9,7 +9,9 @@ import {
   userSchema,
   type ID,
   type ISODate,
+  type Member,
   type Role,
+  type Society,
   type User,
 } from '@/domain/types';
 import { worldEventSchema, type WorldBase, type WorldEvent } from '@/domain/world';
@@ -189,6 +191,43 @@ export function loadSeed(id: SeedScenario): LoadedSeed {
 export const loadScenarioA = (): LoadedSeed => loadSeed('A');
 
 /**
+ * The federation's own book of direct members in the demo: the federation acts
+ * as their society, lending its own funds. Rs 1,00,00,000 is set aside for it,
+ * enough for its member to borrow the Rs 50,00,000 most a member may.
+ */
+export const FEDERATION_BOOK_ID = 'soc_fed';
+const FEDERATION_BOOK_FUNDS = 1_000_000_000;
+
+function federationBook(base: WorldBase, openedOn: ISODate): { book: Society; member: Member; login: User } {
+  const book: Society = {
+    id: FEDERATION_BOOK_ID,
+    federationId: base.federation.id,
+    name: `${base.federation.name} (direct members)`,
+    code: 'PAC',
+    district: base.federation.registeredOffice,
+    registrationNo: `${base.federation.shortName}/DIRECT`,
+    creditLimit: FEDERATION_BOOK_FUNDS,
+    openedOn,
+    kind: 'FEDERATION',
+  };
+  const member: Member = {
+    id: 'mem_fed_001',
+    societyId: book.id,
+    membershipNo: `${base.federation.shortName}-D-0001`,
+    name: 'Rajeswari Natarajan',
+    village: 'Srirangam',
+    phone: '+91 94431 27508',
+    joinedOn: '2025-07-15',
+    shareCapital: 1_000_000,
+    occupation: 'Building contractor',
+    internalScore: 712,
+    status: 'ACTIVE',
+  };
+  const login: User = { id: 'usr_member_fed', name: member.name, role: 'MEMBER', title: 'Federation member', societyId: book.id, memberId: member.id };
+  return { book, member, login };
+}
+
+/**
  * The demo's world: one society on a clean start. Its first `memberCount`
  * members, every one active with nothing on file, each with a login of their
  * own; its secretary and auditor; the federation and its apex officer. No
@@ -196,8 +235,10 @@ export const loadScenarioA = (): LoadedSeed => loadSeed('A');
  * nothing else, so every figure starts at zero and grows only from what is
  * done in the demo. The calendar starts where the seed's history ends.
  *
- * The member the seed logs in as comes first, under the same login. Roles the
- * demo hides, the loan officer, have nobody.
+ * The member the seed logs in as comes first, under the same login.
+ *
+ * Beside the society, the federation's own book of direct members, with one
+ * member who borrows from the federation itself and funds set aside to lend.
  */
 export function cleanStart(
   seed: LoadedSeed,
@@ -228,17 +269,22 @@ export function cleanStart(
     memberId: m.id,
   }));
 
-  // The society's opening reserves, on their day, then the calendar on to the
-  // last day of the seed's history.
+  // The society's opening reserves, on their day, with the federation's funds
+  // for direct lending, then the calendar on to the last day of the seed's history.
   const events: WorldEvent[] = [];
   let opened: ISODate | undefined;
   for (const event of seed.events) {
     if (event.type === 'RESERVES_OPENED' && event.societyId === societyId) {
       opened = event.on;
-      events.push({ type: 'CLOCK_ADVANCED', to: opened }, event);
+      events.push(
+        { type: 'CLOCK_ADVANCED', to: opened },
+        event,
+        { type: 'RESERVES_OPENED', on: opened, societyId: FEDERATION_BOOK_ID, amount: FEDERATION_BOOK_FUNDS },
+      );
       break;
     }
   }
+  const direct = federationBook(base, opened ?? base.clock);
   const lastDay = seed.events.reduce<ISODate | undefined>(
     (day, event) => (event.type === 'CLOCK_ADVANCED' ? event.to : day),
     undefined,
@@ -252,9 +298,9 @@ export function cleanStart(
     // is the demo's larger loan, Rs 50,00,000, with a credit limit that lets
     // all five members borrow that much.
     policy: { ...base.policy, fieldVisitRequired: true, maxTicket: 500_000_000 },
-    societies: [{ ...society, creditLimit: 2_500_000_000 }],
-    users: [...staff, ...memberLogins],
-    members,
+    societies: [{ ...society, creditLimit: 2_500_000_000 }, direct.book],
+    users: [...staff, ...memberLogins, direct.login],
+    members: [...members, direct.member],
     applications: [],
     pools: [],
   };

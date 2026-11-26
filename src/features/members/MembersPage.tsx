@@ -16,7 +16,7 @@ import { can } from '@/domain/permissions';
 import { plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 
 function matches(row: MemberRow, term: string): boolean {
   const { name, village, membershipNo, occupation } = row.member;
@@ -28,7 +28,8 @@ export function MembersPage() {
   const version = useAppStore((s) => s.world.eventCount);
   const graceDays = useAppStore((s) => s.world.policy.graceDays);
   const repositories = useRepositories();
-  const societyId = user.societyId!;
+  const societyId = useAppStore(selectBookSocietyId);
+  const direct = useAppStore(selectOnFederationBook);
   const [search, setSearch] = useState('');
   const { data, error, loading } = useQuery(`members:${societyId}:${version}`, () => repositories.members.list(societyId));
 
@@ -40,7 +41,11 @@ export function MembersPage() {
     <>
       <PageHeader
         title="Member register"
-        description="Everyone who holds shares in the society, and what each owes today."
+        description={
+          direct
+            ? 'The members the federation lends to directly, acting as their society, and what each owes it today.'
+            : 'Everyone who holds shares in the society, and what each owes today.'
+        }
         actions={
           can(user.role, 'SUBMIT_APPLICATION') ? (
             <Button asChild>
@@ -61,7 +66,7 @@ export function MembersPage() {
               detail={`active, of ${data.length} on the register`}
             />
             <StatTile label="Borrowing now" value={borrowing.length} detail={plural(sum(borrowing.map((r) => r.activeLoans)), 'active loan')} />
-            <StatTile label="Outstanding" value={<MoneyText paise={sum(data.map((r) => r.outstanding))} />} detail="Principal members owe the society" />
+            <StatTile label="Outstanding" value={<MoneyText paise={sum(data.map((r) => r.outstanding))} />} detail={direct ? 'Principal members owe the federation' : 'Principal members owe the society'} />
           </section>
 
           <div className="relative mt-5 max-w-sm">

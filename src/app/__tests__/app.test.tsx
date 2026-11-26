@@ -61,7 +61,7 @@ describe('the app shell', () => {
     expect(within(sidebar()).getByRole('link', { name: /^Funding requests/ })).toBeInTheDocument();
     expect(within(sidebar()).queryByRole('link', { name: 'Collections' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Exposure', level: 1 })).toBeInTheDocument();
-    expect(await screen.findByRole('rowheader', { name: /Sakthi Mahalir Credit Society/ })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Where the money is' })).toBeInTheDocument();
   });
 
   it('shows a member their loan at the retail rate, and nothing about wholesale pricing', async () => {

@@ -14,7 +14,7 @@ import { formatDate } from '@/lib/format';
 import { PURPOSE_LABEL, STAGE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { selectCurrentUser } from '@/store/selectors';
+import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 
 const isStage = (value: string | null): value is ApplicationStage =>
   value !== null && (STAGE_ORDER as readonly string[]).includes(value);
@@ -23,21 +23,29 @@ export function ApplicationsPage() {
   const user = useAppStore(selectCurrentUser);
   const version = useAppStore((s) => s.world.eventCount);
   const repositories = useRepositories();
-  const societyId = user.societyId!;
+  const societyId = useAppStore(selectBookSocietyId);
+  // On its own book the federation pays out an approved loan itself: there is no batch.
+  const direct = useAppStore(selectOnFederationBook);
+  const stages = direct ? STAGE_ORDER.filter((s) => s !== 'IN_POOL') : STAGE_ORDER;
+  const label = (s: ApplicationStage) => (direct && s === 'READY_TO_POOL' ? 'Ready to pay out' : STAGE_LABEL[s]);
   const [params, setParams] = useSearchParams();
   const { data, error, loading } = useQuery(`applications:${societyId}:${version}`, () =>
     repositories.applications.getQueue(societyId),
   );
   const tab = params.get('tab');
-  const stage: ApplicationStage = isStage(tab) ? tab : 'NEEDS_APPRAISAL';
+  const stage: ApplicationStage = isStage(tab) && stages.includes(tab) ? tab : 'NEEDS_APPRAISAL';
 
   return (
     <>
       <PageHeader
-        title="Applications"
-        description="A member applies for themselves, or the society applies for them. Each moves from appraisal to a decision by the secretary, into a batch, and out as a loan."
+        title={direct ? "Direct members' applications" : 'Applications'}
+        description={
+          direct
+            ? "The federation's own members apply to it directly. The field officer visits, then the federation appraises, decides and pays out from its own funds, with no batch or tranche."
+            : 'A member applies for themselves, or the society applies for them. Each moves from appraisal to a decision by the secretary, into a batch, and out as a loan.'
+        }
         actions={
-          can(user.role, 'SUBMIT_APPLICATION') ? (
+          !direct && can(user.role, 'SUBMIT_APPLICATION') ? (
             <Button asChild>
               <Link to="/applications/new">New application</Link>
             </Button>
@@ -50,17 +58,17 @@ export function ApplicationsPage() {
       ) : (
         <Tabs value={stage} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
           <TabsList aria-label="Applications by stage">
-            {STAGE_ORDER.map((s) => (
+            {stages.map((s) => (
               <TabsTrigger key={s} value={s}>
-                {STAGE_LABEL[s]}
+                {label(s)}
                 <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{data[s].length}</span>
               </TabsTrigger>
             ))}
           </TabsList>
-          {STAGE_ORDER.map((s) => (
+          {stages.map((s) => (
             <TabsContent key={s} value={s}>
               <Card aria-busy={loading}>
-                <StageTable stage={s} rows={data[s]} />
+                <StageTable stage={s} rows={data[s]} label={label(s)} direct={direct} />
               </Card>
             </TabsContent>
           ))}
@@ -70,13 +78,24 @@ export function ApplicationsPage() {
   );
 }
 
-function StageTable({ stage, rows }: { stage: ApplicationStage; rows: readonly ApplicationRow[] }) {
+function StageTable({
+  stage,
+  rows,
+  label,
+  direct,
+}: {
+  stage: ApplicationStage;
+  rows: readonly ApplicationRow[];
+  label: string;
+  direct: boolean;
+}) {
   if (rows.length === 0) {
-    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nothing is {STAGE_LABEL[stage].toLowerCase()}.</p>;
+    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nothing is {label.toLowerCase()}.</p>;
   }
+  const batched = !direct && (stage === 'IN_POOL' || stage === 'READY_TO_POOL');
   return (
     <Table>
-      <caption className="sr-only">Applications: {STAGE_LABEL[stage]}</caption>
+      <caption className="sr-only">Applications: {label}</caption>
       <THead>
         <tr>
           <TH>Applicant</TH>
@@ -85,7 +104,7 @@ function StageTable({ stage, rows }: { stage: ApplicationStage; rows: readonly A
           <TH numeric>Amount</TH>
           <TH numeric>Tenure</TH>
           <TH numeric>EMI</TH>
-          <TH>{stage === 'IN_POOL' || stage === 'READY_TO_POOL' ? 'Batch' : stage === 'DISBURSED' ? 'Loan' : stage === 'REJECTED' ? 'Reason' : 'Applied by'}</TH>
+          <TH>{batched ? 'Batch' : stage === 'DISBURSED' ? 'Loan' : stage === 'REJECTED' ? 'Reason' : 'Applied by'}</TH>
         </tr>
       </THead>
       <TBody>
@@ -105,7 +124,7 @@ function StageTable({ stage, rows }: { stage: ApplicationStage; rows: readonly A
             <TD numeric>{formatTenure(row.tenureMonths)}</TD>
             <TD numeric>{row.emi !== undefined ? <MoneyText paise={row.emi} /> : '–'}</TD>
             <TD>
-              {stage === 'IN_POOL' || stage === 'READY_TO_POOL' ? (
+              {batched ? (
                 row.poolReference ? (
                   <Link to={`/pools/${row.application.poolId}`} className="text-xs hover:underline">{row.poolReference}</Link>
                 ) : (

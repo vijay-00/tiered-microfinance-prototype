@@ -44,7 +44,7 @@ export const CLEAN_START_SCENARIOS: readonly Scenario[] = [
   {
     id: 'A',
     name: 'Fresh start',
-    summary: 'Annapoorani with five members and no loans yet: every application, batch and loan is one you make.',
+    summary: 'Two members and no loans yet: one borrows from Annapoorani society, one from the federation directly. Every application, batch and loan is one you make.',
     load: () => loadSeed('A'),
   },
 ];

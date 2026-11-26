@@ -3,10 +3,10 @@ import { ACCOUNTS, type AccountCode } from './ledger';
 import { needsFieldVisit } from './machines';
 import { sum } from './money';
 import type { RemittanceDue } from './reconciliation';
-import { isDirect } from './origination';
 import { scheduleLines } from './servicing';
 import { accountBalances, incomeStatement } from './statements';
-import type { ApplicationRoute, AttachedDocument, Bps, FieldVisit, ID, ISODate, LoanPurpose, LoanStatus, Paise, Society, User } from './types';
+import { isFederationBook } from './types';
+import type { AttachedDocument, Bps, FieldVisit, ID, ISODate, LoanPurpose, LoanStatus, Paise, Society, User } from './types';
 import {
   journalOf,
   nextRemittanceDate,
@@ -15,6 +15,16 @@ import {
   trancheOutstanding,
   type WorldState,
 } from './world';
+
+/**
+ * Who lends to a member: their society, or the federation itself when the
+ * member belongs to its own book of direct members.
+ */
+export type Lender = 'SOCIETY' | 'FEDERATION';
+
+export function lenderOf(state: Pick<WorldState, 'societies'>, societyId: ID): Lender {
+  return isFederationBook(state.societies.find((s) => s.id === societyId)) ? 'FEDERATION' : 'SOCIETY';
+}
 
 /**
  * Read models: the figures each tier's home screen shows, derived from the
@@ -133,7 +143,7 @@ export interface ExposureRow {
 }
 
 export function apexExposure(state: WorldState): ExposureRow[] {
-  return state.societies.map((society) => {
+  return state.societies.filter((s) => !isFederationBook(s)).map((society) => {
     const tranches = Object.values(state.tranches).filter(
       (t) => t.tranche.societyId === society.id && t.tranche.status !== 'CLOSED',
     );
@@ -221,9 +231,9 @@ export interface MemberApplicationView {
   readonly requestedTenureMonths: number;
   readonly purpose: LoanPurpose;
   readonly appliedOn: ISODate;
-  readonly route: ApplicationRoute;
+  readonly lender: Lender;
   readonly outcome: 'IN_PROGRESS' | 'REJECTED' | 'PAID_OUT';
-  /** The amount the society approved, once it has. */
+  /** The amount the lender approved, once it has. */
   readonly approvedAmount: Paise | undefined;
   readonly reason: string | undefined;
   readonly loanId: ID | undefined;
@@ -239,13 +249,14 @@ export function memberApplications(state: WorldState, memberId: ID): MemberAppli
       const tranche = pool ? Object.values(state.tranches).find((t) => t.tranche.poolId === pool.id)?.tranche : undefined;
       const loan = Object.values(state.loans).find((l) => l.loan.applicationId === application.id)?.loan;
       const rejected = application.decision?.outcome === 'REJECTED';
+      const lender = lenderOf(state, application.societyId);
       return {
         applicationId: application.id,
         requestedAmount: application.requestedAmount,
         requestedTenureMonths: application.requestedTenureMonths,
         purpose: application.purpose,
         appliedOn: application.appliedOn,
-        route: application.route ?? 'SOCIETY',
+        lender,
         outcome: rejected ? 'REJECTED' : loan ? 'PAID_OUT' : 'IN_PROGRESS',
         approvedAmount: application.decision?.outcome === 'APPROVED' ? application.decision.sanctionedAmount : undefined,
         reason: rejected ? application.decision?.reason : undefined,
@@ -255,9 +266,14 @@ export function memberApplications(state: WorldState, memberId: ID): MemberAppli
           ...(needsFieldVisit(application.purpose, state.policy) ? [{ key: 'VISITED' as const, on: application.fieldVisit?.on }] : []),
           { key: 'APPRAISED', on: application.appraisal?.on },
           { key: 'DECIDED', on: application.decision?.on },
-          // Addressed to the federation, nothing is sent up: it is already there.
-          ...(application.route === 'FEDERATION' ? [] : [{ key: 'SENT' as const, on: pool?.submittedOn }]),
-          { key: 'FUNDED', on: tranche?.sanctionedOn },
+          // The federation lends its own members its own funds: nothing goes up
+          // in a batch and no tranche funds it.
+          ...(lender === 'FEDERATION'
+            ? []
+            : [
+                { key: 'SENT' as const, on: pool?.submittedOn },
+                { key: 'FUNDED' as const, on: tranche?.sanctionedOn },
+              ]),
           { key: 'PAID_OUT', on: loan?.disbursedOn },
         ],
       };
@@ -276,7 +292,7 @@ export type Notice = ApplicationNotice | PoolNotice | PaymentNotice;
 
 export interface ApplicationNotice {
   readonly key: string;
-  readonly kind: 'PROPOSAL' | 'VISIT_DUE' | 'VISITED' | 'DIRECT' | 'APPROVED' | 'REJECTED' | 'PAID_OUT';
+  readonly kind: 'PROPOSAL' | 'VISIT_DUE' | 'VISITED' | 'APPROVED' | 'REJECTED' | 'PAID_OUT';
   readonly applicationId: ID;
   readonly memberName: string;
   readonly amount: Paise;
@@ -284,7 +300,7 @@ export interface ApplicationNotice {
   readonly tenureMonths: number;
   readonly reason: string | undefined;
   readonly loanId: ID | undefined;
-  readonly route: ApplicationRoute;
+  readonly lender: Lender;
   /** A field visit is required and not yet made. */
   readonly awaitingVisit: boolean;
 }
@@ -334,7 +350,7 @@ function poolNotices(state: WorldState, user: User): PoolNotice[] {
         ? state.applications.some((a) => pool.applicationIds.includes(a.id) && a.memberId === user.memberId)
           ? 'MEMBER'
           : undefined
-        : user.societyId === pool.societyId && (review.decision === 'SANCTIONED' || !isDirect(state, pool))
+        : user.societyId === pool.societyId
           ? 'SOCIETY'
           : undefined;
     if (!audience) continue;
@@ -384,19 +400,20 @@ export function noticesFor(state: WorldState, userId: ID): Notice[] {
       tenureMonths: a.decision?.tenureMonths ?? a.requestedTenureMonths,
       reason: a.decision?.reason,
       loanId: undefined,
-      route: a.route ?? ('SOCIETY' as const),
+      lender: lenderOf(state, a.societyId),
       awaitingVisit: visits && !a.fieldVisit,
     };
     const ownSociety = user.societyId === a.societyId;
+    const direct = base.lender === 'FEDERATION';
     if (a.status === 'SUBMITTED') {
-      if (user.role === 'LOAN_OFFICER' && ownSociety && visits && !a.fieldVisit) {
+      // The field officer visits the federation's own members as well as the society's.
+      if (user.role === 'LOAN_OFFICER' && (ownSociety || direct) && visits && !a.fieldVisit) {
         notices.push({ ...base, key: `visit-due:${a.id}`, kind: 'VISIT_DUE' });
       }
-      // The application is the desk's that decides it: the federation's when
-      // the member addressed it there, otherwise the society's.
-      const desk = a.route === 'FEDERATION' ? user.role === 'APEX_OFFICER' : user.role === 'SECRETARY' && ownSociety;
-      if (desk && a.route === 'FEDERATION' && (!visits || !a.fieldVisit)) notices.push({ ...base, key: `direct:${a.id}`, kind: 'DIRECT' });
-      if (desk && a.route !== 'FEDERATION' && !visits) notices.push({ ...base, key: `proposal:${a.id}`, kind: 'PROPOSAL' });
+      // The lender's desk decides it: the apex officer for the federation's
+      // own members, the secretary for the society's.
+      const desk = direct ? user.role === 'APEX_OFFICER' : user.role === 'SECRETARY' && ownSociety;
+      if (desk && !visits) notices.push({ ...base, key: `proposal:${a.id}`, kind: 'PROPOSAL' });
       if (desk && visits && a.fieldVisit) notices.push({ ...base, key: `visited:${a.id}`, kind: 'VISITED' });
     }
     if (user.role === 'MEMBER' && user.memberId === a.memberId && a.decision) {
@@ -409,9 +426,16 @@ export function noticesFor(state: WorldState, userId: ID): Notice[] {
 }
 
 function payments(state: WorldState, user: User): PaymentNotice[] {
-  if (user.role !== 'SECRETARY') return [];
+  // The lender's desk hears: the secretary for the society, the apex officer for the federation's own members.
+  const desk =
+    user.role === 'SECRETARY'
+      ? user.societyId
+      : user.role === 'APEX_OFFICER'
+        ? state.societies.find((s) => isFederationBook(s))?.id
+        : undefined;
+  if (!desk) return [];
   return Object.values(state.loans)
-    .filter((l) => l.loan.societyId === user.societyId)
+    .filter((l) => l.loan.societyId === desk)
     .flatMap((l) =>
       l.receipts
         .filter((r) => (r as { upiRef?: string }).upiRef)
@@ -437,7 +461,7 @@ export interface VisitRow {
   readonly purpose: LoanPurpose;
   readonly tenureMonths: number;
   readonly appliedOn: ISODate;
-  readonly route: ApplicationRoute;
+  readonly lender: Lender;
   readonly documents: readonly AttachedDocument[];
   readonly visit: FieldVisit | undefined;
 }
@@ -456,14 +480,15 @@ function visitRow(state: WorldState, id: ID): VisitRow | undefined {
     purpose: a.purpose,
     tenureMonths: a.requestedTenureMonths,
     appliedOn: a.appliedOn,
-    route: a.route ?? 'SOCIETY',
+    lender: lenderOf(state, a.societyId),
     documents: a.documents ?? [],
     visit: a.fieldVisit,
   };
 }
 
+/** The officer's own society's members, and the federation's own direct members. */
 export function fieldVisits(state: WorldState, societyId: ID): { due: VisitRow[]; done: VisitRow[] } {
-  const rows = state.applications.filter((a) => a.societyId === societyId);
+  const rows = state.applications.filter((a) => a.societyId === societyId || lenderOf(state, a.societyId) === 'FEDERATION');
   const of = (list: typeof rows) => list.map((a) => visitRow(state, a.id)!).filter(Boolean);
   return {
     due: of(rows.filter((a) => a.status === 'SUBMITTED' && !a.fieldVisit && needsFieldVisit(a.purpose, state.policy))),

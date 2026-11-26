@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { DemoToolbar } from '@/features/demo/DemoToolbar';
 import { GlassShell } from './GlassShell';
+import { AutoTourProvider } from '@/features/demo/AutoTour';
 import { WalkthroughProvider } from '@/features/demo/Walkthrough';
 import { useAppStore } from '@/store/context';
 
@@ -38,6 +39,7 @@ export function AppShell() {
 
   return (
     <WalkthroughProvider>
+      <AutoTourProvider>
       <div className="flex min-h-full flex-col">
         <a
           href="#main"
@@ -49,6 +51,7 @@ export function AppShell() {
         <Notice />
         <GlassShell ref={main} />
       </div>
+      </AutoTourProvider>
     </WalkthroughProvider>
   );
 }
