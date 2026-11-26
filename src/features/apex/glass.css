@@ -545,17 +545,26 @@ a.g-tile { transition: transform 0.15s ease; } a.g-tile:hover { transform: trans
 .g-side-toggle:hover { background: rgba(255, 255, 255, 0.28); }
 .g-side-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .g-side-toggle svg { width: 20px; height: 20px; }
-.g-app.collapsed { grid-template-columns: 88px minmax(0, 1fr); }
-.g-app.collapsed .g-side { padding: 18px 10px; align-items: center; }
-.g-app.collapsed .g-org { flex-direction: column; gap: 12px; padding: 0 0 14px; }
-.g-app.collapsed .g-side-toggle { margin-left: 0; }
+.g-app.collapsed { grid-template-columns: 96px minmax(0, 1fr); }
+.g-app.collapsed .g-side { position: relative; padding: 20px 0 18px; align-items: center; overflow: visible; }
+.g-app.collapsed .g-org { position: static; flex-direction: column; gap: 0; padding: 0 0 22px; }
+.g-app.collapsed .g-logo { width: 52px; height: 52px; border-radius: 16px; font-size: 22px; box-shadow: 0 8px 18px rgba(40, 20, 120, 0.22); }
+/* The open/close button sits on the sidebar's edge, out of the column of icons. */
+.g-app.collapsed .g-side-toggle { position: absolute; top: 14px; right: -14px; width: 28px; height: 28px; border-radius: 50%; background: #ffffff; color: #6d4ee0; box-shadow: 0 4px 12px rgba(40, 20, 120, 0.25); z-index: 2; }
+.g-app.collapsed .g-side-toggle:hover { background: #f4f0ff; }
+.g-app.collapsed .g-side-toggle svg { width: 16px; height: 16px; }
 .g-app.collapsed .g-org-text, .g-app.collapsed .g-me-text { display: none; }
-.g-app.collapsed .g-nav { align-items: center; width: 100%; }
-.g-app.collapsed .g-nav .grp { font-size: 0; padding: 10px 0 4px; width: 36px; border-top: 1px solid rgba(255, 255, 255, 0.3); margin-top: 8px; }
-.g-app.collapsed .g-nav a { position: relative; justify-content: center; width: 56px; height: 52px; padding: 0; gap: 0; }
+.g-app.collapsed .g-nav { align-items: stretch; width: 100%; gap: 10px; }
+.g-app.collapsed .g-nav .grp { display: none; }
+.g-app.collapsed .g-nav a { position: relative; justify-content: center; height: 54px; margin: 0 14px; padding: 0; gap: 0; border-radius: 14px; box-shadow: none; }
+.g-app.collapsed .g-nav a svg { width: 22px; height: 22px; color: #ffffff; }
+.g-app.collapsed .g-nav a.on { background: rgba(255, 255, 255, 0.24); }
+.g-app.collapsed .g-nav a.on::before { content: ""; position: absolute; left: -14px; top: 4px; bottom: 4px; width: 4px; border-radius: 0 4px 4px 0; background: #ffffff; }
 .g-app.collapsed .g-nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.g-app.collapsed .g-nav a em { position: absolute; top: 4px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 12px; }
-.g-app.collapsed .g-me { padding: 8px; justify-content: center; }
+/* Something waiting: a red dot on the icon; the count is in its name for screen readers. */
+.g-app.collapsed .g-nav a em { position: absolute; top: 13px; right: calc(50% - 17px); min-width: 0; width: 11px; height: 11px; padding: 0; font-size: 0; border: 2px solid #8a63ee; box-sizing: content-box; }
+.g-app.collapsed .g-me { padding: 0; background: none; justify-content: center; }
+.g-app.collapsed .g-me .g-av { width: 48px; height: 48px; border-radius: 14px; font-size: 16px; font-weight: 800; box-shadow: 0 8px 18px rgba(40, 20, 120, 0.22); }
 @media (max-width: 1023px) { .g-side-toggle { display: none; } }
 
 /* The reference chart card: figures on the left, the chart with its period switch, four figures under it. */
