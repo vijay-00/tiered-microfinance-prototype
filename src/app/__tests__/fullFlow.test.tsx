@@ -200,7 +200,7 @@ describe('pop-ups about a member’s application', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     // Seen once is enough: switching away and back does not raise it again.
-    await viewAs(user, 'Auditor');
+    await viewAs(user, 'Field Officer');
     await viewAs(user, 'Member');
     expect(await screen.findByRole('region', { name: 'Your application' })).toHaveTextContent('Not approved');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -208,7 +208,7 @@ describe('pop-ups about a member’s application', () => {
 
   it('raises nothing for applications taken by staff, or for what the seed already decided', async () => {
     const { user } = renderApp('/dashboard');
-    await viewAs(user, 'Auditor');
+    await viewAs(user, 'Field Officer');
     await viewAs(user, 'Society Secretary');
     await screen.findByRole('navigation', { name: 'Main' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -221,7 +221,7 @@ describe('the roles the demo offers', () => {
     const options = within(within(demoBar()).getByRole('combobox'))
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(options).toEqual(['Society Secretary', 'Field Officer', 'Apex Officer', 'General Manager', 'Assistant Registrar', 'Member', 'Auditor']);
+    expect(options).toEqual(['Member', 'Field Officer', 'Society Secretary', 'Apex Officer', 'General Manager', 'Assistant Registrar']);
   });
 });
 

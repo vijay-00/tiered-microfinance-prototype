@@ -83,11 +83,11 @@ describe('persistence', () => {
     const storage = new MemoryStorage();
     const first = createAppStore({ storage });
     first.getState().advanceClock('2026-12-01');
-    first.getState().switchRole('AUDITOR');
+    first.getState().switchRole('GENERAL_MANAGER');
 
     const second = createAppStore({ storage });
     expect(second.getState().world.clock).toBe('2026-12-01');
-    expect(second.getState().session.userId).toBe('usr_auditor');
+    expect(second.getState().world.users.find((u) => u.id === second.getState().session.userId)?.role).toBe('GENERAL_MANAGER');
     expect(second.getState().notice).toBeUndefined();
   });
 
@@ -179,7 +179,8 @@ describe('the demo’s clean start', () => {
     const roles = world().users.map((u) => u.role);
     expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.societyId)).toEqual(['soc_1', 'soc_fed']);
     expect(roles.filter((r) => r === 'MEMBER')).toHaveLength(2);
-    expect(roles.filter((r) => r !== 'MEMBER').sort()).toEqual(['APEX_OFFICER', 'AUDITOR', 'GENERAL_MANAGER', 'LOAN_OFFICER', 'REGISTRAR', 'SECRETARY']);
+    // The auditor is hidden for now, so the clean start has no login for it.
+    expect(roles.filter((r) => r !== 'MEMBER').sort()).toEqual(['APEX_OFFICER', 'GENERAL_MANAGER', 'LOAN_OFFICER', 'REGISTRAR', 'SECRETARY']);
   });
 
   it('has no loan, application or batch for anyone, and every figure at nothing', () => {

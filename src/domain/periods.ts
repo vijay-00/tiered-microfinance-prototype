@@ -44,10 +44,10 @@ export function spansOf(clock: ISODate, period: Period): Span[] {
 export const inSpan = (date: ISODate, span: Span) => compareISO(date, span.from) >= 0 && compareISO(date, span.to) <= 0;
 
 /** One value per span for each named measure, for every period. */
-export type ByPeriod<K extends string> = Record<Period, ReadonlyArray<{ readonly label: string } & Readonly<Record<K, number>>>>;
+export type ByPeriod<K extends string> = Record<Period, ReadonlyArray<Span & Readonly<Record<K, number>>>>;
 
 export function byPeriod<K extends string>(clock: ISODate, measure: (span: Span) => Record<K, number>): ByPeriod<K> {
-  const out = {} as Record<Period, Array<{ label: string } & Record<K, number>>>;
-  for (const p of PERIODS) out[p] = spansOf(clock, p).map((s) => ({ label: s.label, ...measure(s) }));
+  const out = {} as Record<Period, Array<Span & Record<K, number>>>;
+  for (const p of PERIODS) out[p] = spansOf(clock, p).map((s) => ({ ...s, ...measure(s) }));
   return out;
 }

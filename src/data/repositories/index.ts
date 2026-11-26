@@ -81,6 +81,7 @@ import {
 } from '@/domain/servicing';
 import type { ID, ISODate, Paise } from '@/domain/types';
 import { networkAnalytics, type NetworkAnalytics } from '@/domain/analytics';
+import { drill, type Drill, type DrillQuery } from '@/domain/drilldown';
 import { recentActivity, recentBatches, type Activity, type BatchRow } from '@/domain/activity';
 import {
   apexExposure,
@@ -176,6 +177,8 @@ export interface Repositories {
     getCollections(societyId: ID): Promise<CollectionMonth[]>;
     getCollectionDues(societyId: ID, range: { from: ISODate; to: ISODate }): Promise<CollectionDue[]>;
     getPools(societyId: ID): Promise<PoolPerformance[]>;
+    /** What lies behind one bar, slice or point of a dashboard chart. */
+    getDrill(query: DrillQuery): Promise<Drill>;
   };
   apex: {
     getExposure(): Promise<ExposureRow[]>;
@@ -300,6 +303,7 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
       getCollections: (societyId) => respond(() => collectionEfficiency(world(), societyId)),
       getCollectionDues: (societyId, range) => respond(() => collectionDues(world(), societyId, range)),
       getPools: (societyId) => respond(() => poolPerformance(world(), societyId)),
+      getDrill: (query) => respond(() => drill(world(), query)),
     },
     apex: {
       getExposure: () => respond(() => apexExposure(world())),

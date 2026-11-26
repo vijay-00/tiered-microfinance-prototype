@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { PERIODS, type ByPeriod, type Period } from '@/domain/periods';
+import { PERIODS, type ByPeriod, type Period, type Span } from '@/domain/periods';
 import type { Activity } from '@/domain/activity';
 import { daysBetween } from '@/domain/dates';
 import type { ISODate } from '@/domain/types';
 import { formatDate } from '@/lib/format';
+import { percent } from '@/lib/labels';
 
 /**
  * The parts of the reference dashboard: a smooth two-series area chart, a
@@ -27,8 +28,13 @@ function smooth(points: ReadonlyArray<[number, number]>): string {
     const p1 = points[i]!;
     const p2 = points[i + 1]!;
     const p3 = points[Math.min(points.length - 1, i + 2)]!;
-    const c1: [number, number] = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2: [number, number] = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    // Control points stay between the two points they join, so the curve never
+    // overshoots: no dip below zero after a flat stretch, no bump above a peak.
+    const lo = Math.min(p1[1], p2[1]);
+    const hi = Math.max(p1[1], p2[1]);
+    const clamp = (v: number) => Math.min(hi, Math.max(lo, v));
+    const c1: [number, number] = [p1[0] + (p2[0] - p0[0]) / 6, clamp(p1[1] + (p2[1] - p0[1]) / 6)];
+    const c2: [number, number] = [p2[0] - (p3[0] - p1[0]) / 6, clamp(p2[1] - (p3[1] - p1[1]) / 6)];
     d += ` C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
   }
   return d;
@@ -41,6 +47,7 @@ export function AreaTrend({
   height = 230,
   format = (v: number) => String(v),
   empty = 'Nothing has come in yet. The lines fill in as payments arrive.',
+  onPick,
 }: {
   labels: readonly string[];
   series: readonly Series[];
@@ -48,6 +55,8 @@ export function AreaTrend({
   height?: number;
   format?: (v: number) => string;
   empty?: string;
+  /** Called with the point clicked, to open what lies behind it. */
+  onPick?: (index: number) => void;
 }) {
   const W = 640;
   const H = 210;
@@ -70,7 +79,12 @@ export function AreaTrend({
   };
   return (
     <div>
-      <div style={{ position: 'relative' }} onMouseMove={pick} onMouseLeave={() => setHover(undefined)}>
+      <div
+        style={{ position: 'relative', cursor: onPick ? 'pointer' : undefined }}
+        onMouseMove={pick}
+        onMouseLeave={() => setHover(undefined)}
+        onClick={onPick ? () => onPick(at) : undefined}
+      >
         <svg role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} width="100%" height={height} preserveAspectRatio="none" style={{ display: 'block' }}>
           <defs>
             {series.map((s, k) => (
@@ -84,6 +98,7 @@ export function AreaTrend({
             <line key={f} x1="0" x2={W} y1={top + (base - top) * f} y2={top + (base - top) * f} stroke="#eceaf3" strokeDasharray="4 4" />
           ))}
           <line x1="0" x2={W} y1={base} y2={base} stroke="#eceaf3" />
+          {hover !== undefined ? <line x1={x(at)} x2={x(at)} y1={top - 8} y2={base} stroke="#6d4ee0" strokeOpacity="0.35" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" /> : null}
           {series.map((s, k) => {
             const pts = s.values.map((v, i) => [x(i), y(v)] as [number, number]);
             if (pts.length === 0) return null;
@@ -103,30 +118,60 @@ export function AreaTrend({
               <span
                 key={s.name}
                 aria-hidden
-                style={{ position: 'absolute', left: left(at), top: topOf(s.values[at] ?? 0), width: 14, height: 14, marginLeft: -7, marginTop: -7, borderRadius: '50%', background: '#ffffff', border: `3px solid ${s.color}`, pointerEvents: 'none' }}
+                style={{
+                  position: 'absolute',
+                  left: left(at),
+                  top: topOf(s.values[at] ?? 0),
+                  width: hover !== undefined ? 16 : 14,
+                  height: hover !== undefined ? 16 : 14,
+                  marginLeft: hover !== undefined ? -8 : -7,
+                  marginTop: hover !== undefined ? -8 : -7,
+                  borderRadius: '50%',
+                  background: '#ffffff',
+                  border: `3px solid ${s.color}`,
+                  boxShadow: hover !== undefined ? `0 0 0 6px ${s.color}33` : undefined,
+                  pointerEvents: 'none',
+                  transition: 'box-shadow .15s',
+                }}
               />
             ))}
             {hover !== undefined ? (
-              <span
-                aria-hidden
-                style={{ position: 'absolute', left: `clamp(70px, ${left(at)}, calc(100% - 70px))`, top: 2, transform: 'translate(-50%, 0)', background: '#ffffff', border: '1px solid var(--g-line)', borderRadius: 10, boxShadow: '0 8px 20px rgba(30, 20, 70, 0.12)', padding: '6px 10px', fontSize: 14, whiteSpace: 'nowrap', pointerEvents: 'none', zIndex: 2 }}
-              >
-                <b style={{ display: 'block' }}>{labels[at]}</b>
+              <span aria-hidden className="g-tip" style={{ left: `clamp(100px, ${left(at)}, calc(100% - 100px))`, top: 2, transform: 'translate(-50%, 0)' }}>
+                <b className="t">{labels[at]}</b>
                 {series.map((s) => (
-                  <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color }} />
-                    {s.name} <b className="num" style={{ marginLeft: 'auto', paddingLeft: 8 }}>{format(s.values[at] ?? 0)}</b>
+                  <span key={s.name} className="row">
+                    <i style={{ background: s.color }} />
+                    <span>{s.name}</span>
+                    <b className="num">{format(s.values[at] ?? 0)}</b>
                   </span>
                 ))}
+                {onPick ? <span className="hint">Click for details</span> : null}
               </span>
             ) : null}
           </>
         ) : null}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--g-muted)', marginTop: 6 }}>
-        {labels.map((l, i) => (
-          <span key={`${l}-${i}`} style={{ fontWeight: i === at ? 800 : 500, color: i === at ? 'var(--g-ink)' : undefined }}>{l}</span>
-        ))}
+        {labels.map((l, i) =>
+          onPick ? (
+            <button
+              key={`${l}-${i}`}
+              type="button"
+              className="g-pick"
+              aria-label={`${l}: show what is behind it`}
+              onClick={() => onPick(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(undefined)}
+              style={{ fontWeight: i === at ? 800 : 500, color: i === at ? 'var(--g-ink)' : undefined }}
+            >
+              {l}
+            </button>
+          ) : (
+            <span key={`${l}-${i}`} style={{ fontWeight: i === at ? 800 : 500, color: i === at ? 'var(--g-ink)' : undefined }}>
+              {l}
+            </span>
+          ),
+        )}
       </div>
       {nothing ? <p className="g-sub" style={{ textAlign: 'center', marginTop: 8 }}>{empty}</p> : null}
     </div>
@@ -146,29 +191,95 @@ export function Legend({ items }: { items: ReadonlyArray<{ name: string; color: 
   );
 }
 
-export function RingDonut({ parts, center, sub, label }: { parts: ReadonlyArray<{ name: string; value: number; color: string }>; center: ReactNode; sub: string; label: string }) {
+/** A font size that keeps a figure inside the donut's hole, which is about 130px wide. */
+function fitInRing(text: ReactNode, largest: number): number {
+  const n = typeof text === 'string' ? text.length : 6;
+  return Math.max(15, Math.min(largest, Math.floor(210 / Math.max(1, n))));
+}
+
+export function RingDonut({
+  parts,
+  center,
+  sub,
+  label,
+  onPick,
+  format = (v: number) => String(v),
+}: {
+  parts: ReadonlyArray<{ name: string; value: number; color: string }>;
+  center: ReactNode;
+  sub: string;
+  label: string;
+  /** Called with the slice clicked, to open what lies behind it. */
+  onPick?: (index: number) => void;
+  format?: (v: number) => string;
+}) {
   const total = parts.reduce((t, p) => t + p.value, 0);
+  const [hover, setHover] = useState<number | undefined>(undefined);
   const r = 80;
   const c = 2 * Math.PI * r;
   let offset = 0;
+  const shown = hover !== undefined ? parts[hover] : undefined;
   return (
     <div style={{ position: 'relative', width: 220, height: 220, margin: '14px auto 0' }}>
-      <svg role="img" aria-label={label} viewBox="0 0 220 220" width="220" height="220">
+      <svg role={onPick ? 'group' : 'img'} aria-label={label} viewBox="0 0 220 220" width="220" height="220" style={{ overflow: 'visible' }}>
         <circle cx="110" cy="110" r={r} fill="none" stroke="#f1eef9" strokeWidth="26" />
         {total > 0
-          ? parts.map((p) => {
+          ? parts.map((p, i) => {
               const len = (p.value / total) * c;
+              const on = hover === i;
               const el = (
-                <circle key={p.name} cx="110" cy="110" r={r} fill="none" stroke={p.color} strokeWidth="26" strokeDasharray={`${Math.max(0, len - 3)} ${c}`} strokeDashoffset={-offset} transform="rotate(-90 110 110)" strokeLinecap="butt" />
+                <circle
+                  key={p.name}
+                  cx="110"
+                  cy="110"
+                  r={r}
+                  fill="none"
+                  stroke={p.color}
+                  strokeWidth={on ? 34 : 26}
+                  strokeDasharray={`${Math.max(0, len - (parts.length > 1 ? 3 : 0))} ${c}`}
+                  strokeDashoffset={-offset}
+                  transform="rotate(-90 110 110)"
+                  strokeLinecap="butt"
+                  className={onPick ? 'g-pick' : undefined}
+                  style={{ opacity: hover === undefined || on ? 1 : 0.35, transition: 'opacity .15s, stroke-width .15s', filter: on ? `drop-shadow(0 6px 12px ${p.color}66)` : undefined }}
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(undefined)}
+                  {...(onPick
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        'aria-label': `${p.name}: ${format(p.value)}, ${percent(p.value / total)}. Show what is behind it`,
+                        onClick: () => onPick(i),
+                        onFocus: () => setHover(i),
+                        onBlur: () => setHover(undefined),
+                        onKeyDown: (e: React.KeyboardEvent) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onPick(i);
+                          }
+                        },
+                      }
+                    : {})}
+                />
               );
               offset += len;
               return el;
             })
           : null}
       </svg>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-        <b style={{ fontFamily: 'Nunito, sans-serif', fontSize: 26, fontWeight: 800 }} className="num">{center}</b>
-        <span style={{ fontSize: 15, color: 'var(--g-muted)' }}>{sub}</span>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', pointerEvents: 'none', padding: '0 44px', lineHeight: 1.25 }}>
+        {shown ? (
+          <>
+            <span style={{ fontSize: 14, fontWeight: 700, color: shown.color, lineHeight: 1.2 }}>{shown.name}</span>
+            <b style={{ fontFamily: 'Nunito, sans-serif', fontSize: fitInRing(format(shown.value), 22), fontWeight: 800, whiteSpace: 'nowrap' }} className="num">{format(shown.value)}</b>
+            <span style={{ fontSize: 14, color: 'var(--g-muted)' }}>{percent(shown.value / total)}{onPick ? ' · click for details' : ''}</span>
+          </>
+        ) : (
+          <>
+            <b style={{ fontFamily: 'Nunito, sans-serif', fontSize: fitInRing(center, 26), fontWeight: 800, whiteSpace: 'nowrap' }} className="num">{center}</b>
+            <span style={{ fontSize: 15, color: 'var(--g-muted)' }}>{sub}</span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -211,6 +322,7 @@ export function TrendCard<K extends string>({
   format,
   stats,
   className = 'g-s8',
+  onDrill,
 }: {
   title: string;
   sub: string;
@@ -225,6 +337,8 @@ export function TrendCard<K extends string>({
   format: (v: number) => string;
   stats: ReactNode;
   className?: string;
+  /** Called with the span clicked, to open what lies behind it. */
+  onDrill?: (span: Span) => void;
 }) {
   const [period, setPeriod] = useState<Period>('MONTHLY');
   const rows = data[period];
@@ -255,6 +369,7 @@ export function TrendCard<K extends string>({
             series={series.map((s) => ({ name: s.name, color: s.color, values: rows.map((r) => r[s.key]) }))}
             format={format}
             empty={PERIOD_EMPTY[period]}
+            onPick={onDrill ? (i) => onDrill(rows[i]!) : undefined}
           />
         </div>
       </div>
@@ -283,17 +398,18 @@ function when(on: ISODate, today: ISODate): string {
   return formatDate(on);
 }
 
-export function ActivityList({ items, today }: { items: readonly Activity[]; today: ISODate }) {
+export function ActivityList({ items, today, compact = false }: { items: readonly Activity[]; today: ISODate; compact?: boolean }) {
   if (items.length === 0) return <p className="g-sub">Nothing has happened yet. Applications, visits and payments appear here as they happen.</p>;
   return (
     <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
       {items.map((a, i) => (
         <li key={`${a.on}-${a.kind}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 0', borderTop: i ? '1px solid var(--g-line)' : 0 }}>
-          <span style={{ width: 86, flexShrink: 0, fontSize: 14, color: 'var(--g-muted)' }}>{when(a.on, today)}</span>
+          {compact ? null : <span style={{ width: 86, flexShrink: 0, fontSize: 14, color: 'var(--g-muted)' }}>{when(a.on, today)}</span>}
           <span style={{ flexShrink: 0, width: 40, height: 40, borderRadius: '50%', background: BADGE[a.badge] ?? '#6d4ee0', color: '#ffffff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14 }}>{a.badge}</span>
           <span style={{ minWidth: 0 }}>
             <b style={{ display: 'block', fontSize: 17 }}>{a.title}</b>
             <span style={{ fontSize: 15, color: 'var(--g-muted)' }}>{a.text}</span>
+            {compact ? <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#6d4ee0', marginTop: 2 }}>{when(a.on, today)}</span> : null}
           </span>
         </li>
       ))}

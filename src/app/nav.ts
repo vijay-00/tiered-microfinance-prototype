@@ -1,6 +1,5 @@
 import {
   BookOpen,
-  ChartPie,
   Building2,
   FileBarChart,
   FilePlus2,
@@ -25,6 +24,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Match the path exactly, for an item whose path prefixes another's. */
   end?: boolean;
+  /** Kept out of the menu for now; its page still opens from links. */
+  hidden?: true;
 }
 
 export interface NavGroup {
@@ -68,8 +69,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
   apex: [
     {
       items: [
-        { to: '/apex/analytics', label: 'Analytics', icon: ChartPie },
-        { to: '/apex', label: 'Exposure', icon: LayoutDashboard, end: true },
+        { to: '/apex', label: 'Dashboard', icon: LayoutDashboard, end: true },
       ],
     },
     {
@@ -87,8 +87,8 @@ export const NAV: Record<Tier, NavGroup[]> = {
         { to: '/members', label: 'Members', icon: Users },
         { to: '/applications', label: 'Applications', icon: FileText },
         { to: '/collections', label: 'Collections', icon: HandCoins },
-        { to: '/ledger', label: 'Ledger', icon: BookOpen, end: true },
-        { to: '/ledger/statements', label: 'Statements', icon: Scale },
+        { to: '/ledger', label: 'Ledger', icon: BookOpen, end: true, hidden: true },
+        { to: '/ledger/statements', label: 'Statements', icon: Scale, hidden: true },
       ],
     },
   ],

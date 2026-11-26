@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/test/renderApp';
 
@@ -89,16 +89,17 @@ describe('the payment drawer', () => {
 
 describe('who may do what', () => {
   it('lets only the secretary remit', async () => {
-    const { user } = renderApp('/tranches/trn_01', toNovember15);
-    await user.selectOptions(within(demoBar()).getByRole('combobox'), 'Auditor');
+    const { store } = renderApp('/tranches/trn_01', toNovember15);
+    // The auditor is kept out of the demo's picker for now, so switch to it directly.
+    act(() => store.getState().switchRole('AUDITOR'));
     const next = await screen.findByRole('region', { name: 'Next remittance' });
     expect(within(next).getByText("Only the society's secretary can record a remittance.")).toBeInTheDocument();
     expect(within(next).queryByRole('button', { name: 'Record remittance' })).not.toBeInTheDocument();
   });
 
   it('shows the auditor the desk but no way to record', async () => {
-    const { user } = renderApp('/collections', toNovember15);
-    await user.selectOptions(within(demoBar()).getByRole('combobox'), 'Auditor');
+    const { store } = renderApp('/collections', toNovember15);
+    act(() => store.getState().switchRole('AUDITOR'));
     expect(await screen.findByText('You can see the desk but not record payments in this role.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Record payment from / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Record all due today' })).not.toBeInTheDocument();

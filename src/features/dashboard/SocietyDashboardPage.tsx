@@ -15,6 +15,7 @@ import { tAccountHref, traceHref } from '@/lib/ledgerLinks';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
 import { selectCurrentUser } from '@/store/selectors';
+import { useDrill } from '@/features/apex/drill';
 
 /**
  * The society's position at a glance, laid out like the reference: the four
@@ -49,8 +50,8 @@ export function SocietyDashboardPage() {
         <div aria-busy={loading} className={cn('g-dash', loading && 'opacity-80 transition-opacity')}>
           <Books data={data} />
           <NextRemittance data={data} />
-          <Income data={data} />
-          <Ageing data={data} />
+          <Income data={data} societyId={societyId} />
+          <Ageing data={data} societyId={societyId} />
           <Recent societyId={societyId} />
           <LatestApplications societyId={societyId} />
         </div>
@@ -130,7 +131,8 @@ const OUT = '#f7a76b';
  * interest in from members against interest out to the federation by week,
  * month or year, and four figures along the bottom that appear nowhere else.
  */
-function Income({ data }: { data: SocietyDashboard }) {
+function Income({ data, societyId }: { data: SocietyDashboard; societyId: string }) {
+  const drill = useDrill();
   const { earnings, margin, collections, summary } = data;
   const realised = margin.theoretical > 0 ? margin.realised.value / margin.theoretical : undefined;
   return (
@@ -159,6 +161,7 @@ function Income({ data }: { data: SocietyDashboard }) {
       ]}
       data={data.interestBy}
       chartLabel={(p) => `Interest from members and interest paid to the federation, ${p}; the gap between them is the margin the society keeps`}
+      onDrill={(span) => drill({ kind: 'INTEREST', societyId, from: span.from, to: span.to, label: `Interest: ${span.label}` })}
       format={formatPaise}
       stats={
         <>
@@ -190,11 +193,12 @@ const AGE_COLOR: Record<string, string> = {
 };
 
 /** How the loans stand: the share on time in the middle, each bucket opening its loans. */
-function Ageing({ data }: { data: SocietyDashboard }) {
+function Ageing({ data, societyId }: { data: SocietyDashboard; societyId: string }) {
+  const drill = useDrill();
   const { ageing, summary } = data;
   const ties = ageing.total === ageing.ledger.value;
   const current = ageing.buckets.find((b) => b.key === 'CURRENT')?.amount ?? 0;
-  const parts = ageing.buckets.filter((b) => b.amount > 0).map((b) => ({ name: b.label, value: b.amount, color: AGE_COLOR[b.key] ?? '#c4b5fd' }));
+  const parts = ageing.buckets.filter((b) => b.amount > 0).map((b) => ({ key: b.key, name: b.label, value: b.amount, color: AGE_COLOR[b.key] ?? '#c4b5fd' }));
   return (
     <section className="g-card g-s4" aria-label="Ageing">
       <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>How loans stand</h2>
@@ -204,6 +208,8 @@ function Ageing({ data }: { data: SocietyDashboard }) {
         parts={parts}
         center={ageing.total ? percent(current / ageing.total) : '–'}
         sub="on time"
+        format={formatPaise}
+        onPick={(i) => drill({ kind: 'SOCIETY_AGE', societyId, bucket: parts[i]!.key, label: `Loans: ${parts[i]!.name}` })}
       />
       <p className="g-sub" style={{ textAlign: 'center', margin: '10px 0 4px' }}>
         {summary.overdue.count > 0 ? (

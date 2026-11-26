@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { DemoToolbar } from '@/features/demo/DemoToolbar';
 import { GlassShell } from './GlassShell';
 import { AutoTourProvider } from '@/features/demo/AutoTour';
+import { DrillProvider } from '@/features/apex/drill';
 import { WalkthroughProvider } from '@/features/demo/Walkthrough';
 import { useAppStore } from '@/store/context';
 
@@ -49,7 +50,9 @@ export function AppShell() {
         </a>
         <DemoToolbar />
         <Notice />
-        <GlassShell ref={main} />
+        <DrillProvider>
+          <GlassShell ref={main} />
+        </DrillProvider>
       </div>
       </AutoTourProvider>
     </WalkthroughProvider>

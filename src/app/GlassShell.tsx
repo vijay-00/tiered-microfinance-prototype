@@ -27,7 +27,6 @@ type Crumb = { label: string; to?: string };
 function crumbsFor(pathname: string, tier: Tier, world: WorldState): Crumb[] {
   if (tier === 'apex') {
     const [, , section, id] = pathname.split('/');
-    if (section === 'analytics') return [{ label: 'Analytics' }];
     if (section === 'requests') {
       if (!id) return [{ label: 'Lending' }, { label: 'Funding requests' }];
       const pool = world.pools.find((p) => p.id === id);
@@ -39,7 +38,7 @@ function crumbsFor(pathname: string, tier: Tier, world: WorldState): Crumb[] {
       return [{ label: 'Societies', to: '/apex/societies' }, { label: society?.name ?? id }];
     }
     if (section === 'direct') return [{ label: 'Funding requests', to: '/apex/requests' }, { label: id ?? 'Direct application' }];
-    return [{ label: 'Exposure' }];
+    return [{ label: 'Dashboard' }];
   }
   // The longest nav path that prefixes this one names the section.
   let best: { group?: string; label: string; to: string } | undefined;
@@ -163,7 +162,7 @@ function GlassSidebar({
         {NAV[info.tier].filter((group) => !group.hidden && (hasBook || !group.federationBook)).map((group, i) => (
           <Fragment key={group.label ?? i}>
             {group.label ? <div className="grp">{group.label}</div> : null}
-            {group.items.map((item) => {
+            {group.items.filter((item) => !item.hidden).map((item) => {
               const count = waiting[item.to] ?? 0;
               return (
                 <NavLink

@@ -60,7 +60,7 @@ describe('the app shell', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/apex'));
     expect(within(sidebar()).getByRole('link', { name: /^Funding requests/ })).toBeInTheDocument();
     expect(within(sidebar()).queryByRole('link', { name: 'Collections' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Exposure', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Where the money is' })).toBeInTheDocument();
   });
 
@@ -76,9 +76,9 @@ describe('the app shell', () => {
     expect(main).not.toHaveTextContent(/9\.5%|wholesale|margin|federation/i);
   });
 
-  it('marks the auditor read only', async () => {
+  it('marks the owners read only', async () => {
     const { user } = renderApp('/dashboard');
-    await user.selectOptions(within(demoBar()).getByRole('combobox'), 'Auditor');
+    await user.selectOptions(within(demoBar()).getByRole('combobox'), 'General Manager');
     expect(await within(sidebar().parentElement!).findByText('Read only')).toBeInTheDocument();
   });
 
