@@ -21,7 +21,7 @@ export function FundingRequestsPage() {
   return (
     <>
       <PageHead
-        title="Funding requests"
+        title="Society requests"
         sub="Batches submitted by societies, oldest first"
         actions={
           data ? (

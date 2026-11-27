@@ -97,10 +97,10 @@ function Dashboard(props: { data: FederationHome; analytics: NetworkAnalytics; a
       </section>
 
       <FunnelCard data={analytics} />
-      <section className="g-card g-s7" aria-label="Funding requests">
+      <section className="g-card g-s7" aria-label="Society requests">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 6 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Funding requests</h2>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Society requests</h2>
             <span className="g-sub" style={{ marginTop: 0 }}>Batches sent up by societies</span>
           </div>
           <Link to="/apex/requests" className="g-btn sm" style={{ background: '#e8455e', color: '#ffffff', borderColor: 'transparent' }}>See all</Link>
@@ -224,7 +224,7 @@ function Repayments({ data, analytics }: { data: FederationHome; analytics: Netw
       }
       action={
         <Link to={oldest ? `/apex/requests/${oldest.pool.id}` : '/apex/requests'} className="g-btn pri lg">
-          {oldest ? 'Review the batch' : 'Funding requests'}
+          {oldest ? 'Review the batch' : 'Society requests'}
         </Link>
       }
       series={[

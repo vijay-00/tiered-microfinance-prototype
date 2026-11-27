@@ -48,8 +48,8 @@ export const SCREENS: readonly Screen[] = [
   { path: '/reports', tier: 'society', phase: 5, title: 'Reports', summary: 'Margin analysis, ageing, batch performance and collection efficiency.' },
   { path: '/settings', tier: 'society', phase: 6, title: 'Settings', summary: 'Policy values, the reconciliation policy, scenarios and resetting the demo.' },
   // Apex federation
-  { path: '/apex', tier: 'apex', phase: 2, title: 'Dashboard', summary: 'The whole network at a glance: what is owed and through whom, money out and in, collection, ageing, the application funnel, funding requests and every society side by side.' },
-  { path: '/apex/requests', tier: 'apex', phase: 4, title: 'Funding requests', summary: 'Batches submitted by societies, awaiting a decision.' },
+  { path: '/apex', tier: 'apex', phase: 2, title: 'Dashboard', summary: 'The whole network at a glance: what is owed and through whom, money out and in, collection, ageing, the application funnel, society requests and every society side by side.' },
+  { path: '/apex/requests', tier: 'apex', phase: 4, title: 'Society requests', summary: 'Batches submitted by societies, awaiting a decision.' },
   { path: '/apex/requests/:poolId', tier: 'apex', phase: 4, title: 'Review and sanction', summary: 'Batch composition, the society track record, the terms editor, and sanction or decline.' },
   { path: '/apex/societies', tier: 'apex', phase: 4, title: 'Societies', summary: 'Credit limit, utilisation and repayment record for each society.' },
   { path: '/apex/societies/:societyId', tier: 'apex', phase: 4, title: 'Society detail', summary: 'Tranche history, remittance punctuality and current exposure.' },

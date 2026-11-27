@@ -76,7 +76,7 @@ describe('from a member’s application to the federation’s remittance', () =>
 
     // The federation reviews the pool and sanctions it in full.
     await viewAs(user, 'Apex Officer');
-    await user.click(within(sidebar()).getByRole('link', { name: /^Funding requests/ }));
+    await user.click(within(sidebar()).getByRole('link', { name: /^Society requests/ }));
     await user.click(await screen.findByRole('link', { name: 'ANN/POOL/2026-27/02' }));
     await user.click(await screen.findByRole('button', { name: 'Begin review' }));
     const terms = await screen.findByRole('region', { name: 'Terms' });

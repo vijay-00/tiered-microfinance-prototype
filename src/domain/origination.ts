@@ -177,6 +177,7 @@ export interface ApplicationRow {
   readonly application: LoanApplication;
   readonly memberName: string;
   readonly village: string;
+  readonly occupation: string;
   readonly stage: ApplicationStage;
   readonly amount: Paise;
   readonly tenureMonths: number;
@@ -195,6 +196,7 @@ function applicationRow(state: WorldState, application: LoanApplication): Applic
     application,
     memberName: member.name,
     village: member.village,
+    occupation: member.occupation,
     stage: stageOf(application),
     amount,
     tenureMonths,

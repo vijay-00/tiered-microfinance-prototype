@@ -58,7 +58,7 @@ describe('the app shell', () => {
     await user.selectOptions(within(demoBar()).getByRole('combobox'), 'Apex Officer');
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/apex'));
-    expect(within(sidebar()).getByRole('link', { name: /^Funding requests/ })).toBeInTheDocument();
+    expect(within(sidebar()).getByRole('link', { name: /^Society requests/ })).toBeInTheDocument();
     expect(within(sidebar()).queryByRole('link', { name: 'Collections' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Where the money is' })).toBeInTheDocument();

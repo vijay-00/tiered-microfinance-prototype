@@ -108,7 +108,7 @@ describe('the walkthrough', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/applications'));
     expect(userId()).toBe('usr_secretary');
     await next();
-    // Secretary to apex officer: the funding requests, not the exposure page.
+    // Secretary to apex officer: the society requests, not the exposure page.
     await next();
     await waitFor(() => expect(router.state.location.pathname).toBe('/apex/requests'));
     expect(userId()).toBe('usr_apex');

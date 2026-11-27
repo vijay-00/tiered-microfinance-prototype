@@ -77,7 +77,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
     {
       label: 'Lending',
       items: [
-        { to: '/apex/requests', label: 'Funding requests', icon: Inbox },
+        { to: '/apex/requests', label: 'Society requests', icon: Inbox },
         { to: '/apex/societies', label: 'Societies', icon: Building2 },
       ],
     },

@@ -57,8 +57,15 @@ describe('origination, through the screens', () => {
 
     // The federation takes it up and sanctions it in full.
     await viewAs(user, 'Apex Officer');
-    await user.click(within(sidebar()).getByRole('link', { name: /^Funding requests/ }));
+    await user.click(within(sidebar()).getByRole('link', { name: /^Society requests/ }));
     await user.click(await screen.findByRole('link', { name: 'ANN/POOL/2026-27/02' }));
+    // Any member in the batch opens to what they earn, against what they would repay.
+    await user.click(await screen.findByRole('tab', { name: /^Members/ }));
+    await user.click(screen.getByRole('button', { name: 'See Deepa Duraisamy' }));
+    const member = await screen.findByRole('dialog', { name: 'Deepa Duraisamy' });
+    expect(member).toHaveTextContent('Monthly income₹18,000');
+    expect(member).toHaveTextContent(/within the 50% cap/);
+    await user.click(within(member).getByRole('button', { name: 'Close' }));
     await user.click(await screen.findByRole('button', { name: 'Begin review' }));
     const terms = await screen.findByRole('region', { name: 'Terms' });
     await user.click(within(terms).getByRole('button', { name: /^Sanction ₹7,50,000$/ }));

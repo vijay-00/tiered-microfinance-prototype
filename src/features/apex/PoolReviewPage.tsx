@@ -2,11 +2,11 @@ import { Check, CircleAlert, Eye, Send, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Field, NativeSelect, Textarea } from '@/components/ui/form';
 import { sanctionEconomics, type FederationSocietyDetail } from '@/domain/federation';
 import { formatBps, formatPaise, formatPaisePlain, parseRupees } from '@/domain/money';
-import type { PoolReview } from '@/domain/origination';
+import { REPAYMENT_CAP_SHARE, repaymentCapacity, type ApplicationRow, type PoolReview } from '@/domain/origination';
 import { can } from '@/domain/permissions';
 import { formatTenure, MAX_TENURE_MONTHS, tenureChoices } from '@/domain/machines';
 import { cn } from '@/lib/cn';
@@ -39,7 +39,7 @@ export function PoolReviewPage() {
           <>
             No society has submitted a batch {poolId}.{' '}
             <Link to="/apex/requests" className="underline">
-              Back to funding requests
+              Back to society requests
             </Link>
             .
           </>
@@ -85,7 +85,7 @@ function Review({ review, society }: { review: PoolReview; society: FederationSo
       <PageHead
         title={
           <span className="inline-flex flex-wrap items-center gap-3">
-            {name}’s funding request <StatusPill status={pool.status} />
+            {name}’s society request <StatusPill status={pool.status} />
           </span>
         }
         sub={
@@ -360,12 +360,7 @@ function Composition({ review }: { review: PoolReview }) {
               {detail.applications.map((row) => (
                 <tr key={row.application.id}>
                   <td>
-                    <div className="g-who">
-                      <div>
-                        <b>{row.memberName}</b>
-                        <span>{row.village}</span>
-                      </div>
-                    </div>
+                    <MemberDetails row={row} />
                   </td>
                   <td>{PURPOSE_LABEL[row.application.purpose]}</td>
                   <td className="r">
@@ -380,6 +375,60 @@ function Composition({ review }: { review: PoolReview }) {
         </div>
       )}
     </section>
+  );
+}
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/** One member in the batch, opened from the table: who they are, and what they earn against what they would repay. */
+function MemberDetails({ row }: { row: ApplicationRow }) {
+  const appraisal = row.application.appraisal;
+  const capacity = appraisal && row.emi !== undefined ? repaymentCapacity(appraisal.monthlyIncome, appraisal.existingObligations, row.emi) : undefined;
+  const facts: [string, ReactNode][] = [
+    ['Village', row.village],
+    ['Occupation', row.occupation],
+    ['Loan', <>{PURPOSE_LABEL[row.application.purpose]} · <Money paise={row.amount} /> for {formatTenure(row.tenureMonths)}</>],
+    ['Monthly EMI', row.emi !== undefined ? <Money paise={row.emi} /> : '–'],
+    ['Monthly income', appraisal ? <Money paise={appraisal.monthlyIncome} /> : 'Not appraised yet'],
+    ['Other loans each month', appraisal ? <Money paise={appraisal.existingObligations} /> : '–'],
+  ];
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" className="g-who cursor-pointer text-left hover:underline" aria-label={`See ${row.memberName}`}>
+          <div>
+            <b>{row.memberName}</b>
+            <span>{row.village}</span>
+          </div>
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{row.memberName}</DialogTitle>
+        <DialogDescription>
+          Appraised by the society{appraisal ? ` on ${formatDate(appraisal.on)}` : ''}.
+        </DialogDescription>
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="m-0 font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {capacity?.share !== undefined ? (
+          <p className={cn('mt-4 text-sm', capacity.withinCap ? 'text-good' : 'text-bad')}>
+            Repayments on all loans take <strong>{percent(capacity.share)}</strong> of monthly income
+            {capacity.withinCap ? ', within' : ', above'} the {percent(REPAYMENT_CAP_SHARE)} cap.
+          </p>
+        ) : null}
+        {appraisal?.notes ? <p className="mt-2 text-sm text-muted-foreground">“{appraisal.notes}”</p> : null}
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="ghost">Close</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

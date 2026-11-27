@@ -28,16 +28,16 @@ function crumbsFor(pathname: string, tier: Tier, world: WorldState): Crumb[] {
   if (tier === 'apex') {
     const [, , section, id] = pathname.split('/');
     if (section === 'requests') {
-      if (!id) return [{ label: 'Lending' }, { label: 'Funding requests' }];
+      if (!id) return [{ label: 'Lending' }, { label: 'Society requests' }];
       const pool = world.pools.find((p) => p.id === id);
-      return [{ label: 'Funding requests', to: '/apex/requests' }, { label: pool?.reference ?? id }];
+      return [{ label: 'Society requests', to: '/apex/requests' }, { label: pool?.reference ?? id }];
     }
     if (section === 'societies') {
       if (!id) return [{ label: 'Lending' }, { label: 'Societies' }];
       const society = world.societies.find((s) => s.id === id);
       return [{ label: 'Societies', to: '/apex/societies' }, { label: society?.name ?? id }];
     }
-    if (section === 'direct') return [{ label: 'Funding requests', to: '/apex/requests' }, { label: id ?? 'Direct application' }];
+    if (section === 'direct') return [{ label: 'Applications', to: '/applications' }, { label: id ?? 'Direct application' }];
     return [{ label: 'Dashboard' }];
   }
   // The longest nav path that prefixes this one names the section.
