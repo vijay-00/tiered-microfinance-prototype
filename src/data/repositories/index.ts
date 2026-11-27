@@ -123,7 +123,13 @@ import {
   type SanctionInput,
   type SavePoolInput,
   type SubmitApplicationInput,
+  admitEvent,
+  declineJoinEvent,
+  joinRequestEvent,
+  type AdmitInput,
+  type JoinInput,
 } from '@/store/commands';
+import { joinChoices, joinQueue, joinStatus, type JoinRow, type JoinStatus } from '@/domain/joining';
 
 /**
  * The seam for a future backend. Every read and every write the screens make
@@ -203,6 +209,17 @@ export interface Repositories {
   members: {
     list(societyId: ID): Promise<MemberRow[]>;
     getProfile(memberId: ID): Promise<MemberProfile>;
+    /** The people waiting for this book's head to admit them. */
+    getJoinQueue(societyId: ID): Promise<JoinRow[]>;
+    admit(input: AdmitInput): Promise<CommandResult<{ memberId: ID; membershipNo: string }>>;
+    declineJoin(requestId: ID, reason: string): Promise<CommandResult>;
+  };
+  join: {
+    /** Where someone may ask to join. */
+    getChoices(): Promise<ReturnType<typeof joinChoices>>;
+    /** Asks to join; no one is logged in, so it names no actor. Returns the new login. */
+    request(input: JoinInput): Promise<CommandResult<{ requestId: ID; userId: ID }>>;
+    getStatus(userId: ID): Promise<JoinStatus | undefined>;
   };
   applications: {
     getQueue(societyId: ID): Promise<ApplicationQueue>;
@@ -339,6 +356,23 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
     members: {
       list: (societyId) => respond(() => memberRegister(world(), societyId)),
       getProfile: (memberId) => respond(() => memberProfile(world(), memberId)),
+      getJoinQueue: (societyId) => respond(() => joinQueue(world(), societyId)),
+      admit: (input) =>
+        command(() => {
+          const { event, memberId, membershipNo } = admitEvent(world(), input, actor());
+          return { events: [event], result: { memberId, membershipNo } };
+        }),
+      declineJoin: (requestId, reason) =>
+        command(() => ({ events: [declineJoinEvent(world(), requestId, reason, actor())], result: {} })),
+    },
+    join: {
+      getChoices: () => respond(() => joinChoices(world())),
+      request: (input) =>
+        command(() => {
+          const { event, requestId, userId } = joinRequestEvent(world(), input);
+          return { events: [event], result: { requestId, userId } };
+        }),
+      getStatus: (userId) => respond(() => joinStatus(world(), userId)),
     },
     applications: {
       getQueue: (societyId) => respond(() => applicationQueue(world(), societyId)),

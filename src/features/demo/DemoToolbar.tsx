@@ -7,8 +7,10 @@ import {
   Play,
   RotateCcw,
   StepForward,
+  UserPlus,
 } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { VISIBLE_ROLES } from "@/app/roles";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -136,9 +138,9 @@ function MemberSwitcher() {
   const members = useAppStore((s) => s.world.members);
   const switchUser = useAppStore((s) => s.switchUser);
   const societies = useAppStore((s) => s.world.societies);
+  const navigate = useNavigate();
   if (user.role !== "MEMBER") return null;
   const logins = users.filter((u) => u.role === "MEMBER");
-  if (logins.length < 2) return null;
   // Each member borrows from their own lender: the society, or the federation itself.
   const villageOf = (u: (typeof logins)[number]) => {
     const village = members.find((m) => m.id === u.memberId)?.village;
@@ -147,6 +149,8 @@ function MemberSwitcher() {
       lender?.kind === "FEDERATION"
         ? "Federation member"
         : `${lender?.name.replace(/ Credit Society$/, "") ?? "Society"} member`;
+    // Asked to join and not admitted yet.
+    if (!u.memberId) return `Waiting to join · ${lender?.kind === "FEDERATION" ? "the federation" : (lender?.name.replace(/ Credit Society$/, "") ?? "")}`;
     return `${who} · ${village ?? ""}`;
   };
   return (
@@ -175,6 +179,16 @@ function MemberSwitcher() {
             </span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        {/* Someone new: they ask to join with a name and a phone number, and the head admits them. */}
+        <DropdownMenuItem onSelect={() => navigate("/join")}>
+          <span className="flex items-center gap-1.5 font-medium">
+            <UserPlus className="size-4" aria-hidden /> New member — join
+          </span>
+          <span className="text-xs text-muted-foreground">
+            Ask to join a society or the federation
+          </span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

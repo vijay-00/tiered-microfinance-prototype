@@ -26,6 +26,8 @@ export interface NavItem {
   end?: boolean;
   /** Kept out of the menu for now; its page still opens from links. */
   hidden?: true;
+  /** Only for a member: not for someone still waiting to be admitted. */
+  membersOnly?: true;
 }
 
 export interface NavGroup {
@@ -97,7 +99,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
     {
       items: [
         { to: '/me', label: 'My loans', icon: Wallet, end: true },
-        { to: '/me/apply', label: 'Apply for a loan', icon: FilePlus2 },
+        { to: '/me/apply', label: 'Apply for a loan', icon: FilePlus2, membersOnly: true },
       ],
     },
   ],

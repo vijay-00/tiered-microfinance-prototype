@@ -16,6 +16,7 @@ import { can } from '@/domain/permissions';
 import { plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
+import { JoinQueue } from '@/features/join/JoinQueue';
 import { selectBookSocietyId, selectCurrentUser, selectOnFederationBook } from '@/store/selectors';
 
 function matches(row: MemberRow, term: string): boolean {
@@ -54,6 +55,7 @@ export function MembersPage() {
           ) : null
         }
       />
+      <JoinQueue societyId={societyId} direct={direct} />
       {error ? <p className="mb-4 text-sm text-bad">The register could not be loaded: {error}</p> : null}
       {!data || !rows ? (
         <LoadingTiles count={3} className="sm:grid-cols-3" />

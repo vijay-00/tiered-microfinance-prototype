@@ -288,7 +288,42 @@ export function memberApplications(state: WorldState, memberId: ID): MemberAppli
  * members whose loans are in it, and the apex officer who made it. Each has a
  * key, so once seen it is not shown again.
  */
-export type Notice = ApplicationNotice | PoolNotice | PaymentNotice;
+export type Notice = ApplicationNotice | PoolNotice | PaymentNotice | JoinNotice;
+
+/**
+ * Joining: the head hears that someone asked, and the person hears the
+ * head's word, with their membership number or the reason.
+ */
+export interface JoinNotice {
+  readonly key: string;
+  readonly kind: 'JOIN_REQUEST' | 'JOIN_ADMITTED' | 'JOIN_DECLINED';
+  readonly name: string;
+  /** Where they asked to join: the society's name, or the federation's. */
+  readonly joining: string;
+  readonly direct: boolean;
+  readonly membershipNo: string | undefined;
+  readonly reason: string | undefined;
+}
+
+function joinNotices(state: WorldState, user: User): JoinNotice[] {
+  const notices: JoinNotice[] = [];
+  for (const r of state.joinRequests) {
+    const direct = isFederationBook(state.societies.find((s) => s.id === r.societyId));
+    const base = {
+      name: r.name,
+      joining: direct ? state.federation.name : (state.societies.find((s) => s.id === r.societyId)?.name ?? r.societyId),
+      direct,
+      membershipNo: state.members.find((m) => m.id === r.memberId)?.membershipNo,
+      reason: r.reason,
+    };
+    const head = direct ? user.role === 'APEX_OFFICER' : user.role === 'SECRETARY' && user.societyId === r.societyId;
+    if (head && r.status === 'PENDING') notices.push({ ...base, key: `join-request:${r.id}`, kind: 'JOIN_REQUEST' });
+    if (user.id === r.userId && r.status !== 'PENDING') {
+      notices.push({ ...base, key: `join-${r.status.toLowerCase()}:${r.id}`, kind: r.status === 'ADMITTED' ? 'JOIN_ADMITTED' : 'JOIN_DECLINED' });
+    }
+  }
+  return notices;
+}
 
 export interface ApplicationNotice {
   readonly key: string;
@@ -422,7 +457,7 @@ export function noticesFor(state: WorldState, userId: ID): Notice[] {
       if (loan) paidOut.push({ ...base, key: `paid:${a.id}`, kind: 'PAID_OUT', amount: loan.principal, loanId: loan.id });
     }
   }
-  return [...notices, ...poolNotices(state, user), ...paidOut, ...payments(state, user)];
+  return [...joinNotices(state, user), ...notices, ...poolNotices(state, user), ...paidOut, ...payments(state, user)];
 }
 
 function payments(state: WorldState, user: User): PaymentNotice[] {

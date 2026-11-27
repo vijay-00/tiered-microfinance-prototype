@@ -75,6 +75,8 @@ import {
   type Tranche,
   type User,
   type Bps,
+  type JoinRequest,
+  PHONE_PATTERN,
   isFederationBook,
 } from './types';
 
@@ -257,6 +259,37 @@ export const worldEventSchema = z.discriminatedUnion('type', [
     amount: paiseSchema.positive(),
     recordedBy: idSchema,
   }),
+  z.object({
+    type: z.literal('MEMBER_JOIN_REQUESTED'),
+    on,
+    requestId: idSchema,
+    /** The login made for them, so they can follow their request. */
+    userId: idSchema,
+    /** A society, or the federation's own book of direct members. */
+    societyId: idSchema,
+    name: z.string().trim().min(1),
+    phone: z.string().regex(PHONE_PATTERN),
+  }),
+  z.object({
+    type: z.literal('MEMBER_ADMITTED'),
+    on,
+    requestId: idSchema,
+    memberId: idSchema,
+    membershipNo: z.string().min(1),
+    /** What the head completes on the register: the person gave only a name and a phone number. */
+    village: z.string().trim().min(1),
+    occupation: z.string().trim().min(1),
+    shareCapital: paiseSchema.nonnegative(),
+    /** The secretary, or for the federation the apex officer. */
+    recordedBy: idSchema,
+  }),
+  z.object({
+    type: z.literal('MEMBER_JOIN_DECLINED'),
+    on,
+    requestId: idSchema,
+    reason: z.string().trim().min(1),
+    recordedBy: idSchema,
+  }),
   z.object({ type: z.literal('PERIOD_CLOSED'), on, societyId: idSchema }),
 ]);
 
@@ -310,9 +343,12 @@ export interface WorldBase {
   members: readonly Member[];
   applications: readonly LoanApplication[];
   pools: readonly Pool[];
+  /** People asking to join; none in a seed made before members could ask. */
+  joinRequests?: readonly JoinRequest[];
 }
 
 export interface WorldState extends WorldBase {
+  readonly joinRequests: readonly JoinRequest[];
   readonly loans: Readonly<Record<ID, LoanState>>;
   /** Insertion order is creation order, so iteration is deterministic. */
   readonly tranches: Readonly<Record<ID, TrancheState>>;
@@ -325,7 +361,7 @@ export interface WorldState extends WorldBase {
 export function createWorld(base: WorldBase): WorldState {
   const journals: Record<ID, readonly JournalEntry[]> = {};
   for (const society of base.societies) journals[society.id] = [];
-  return { ...base, loans: {}, tranches: {}, journals, eventCount: 0, entrySeq: 0 };
+  return { ...base, joinRequests: base.joinRequests ?? [], loans: {}, tranches: {}, journals, eventCount: 0, entrySeq: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +423,23 @@ export function applicationOf(state: WorldState, id: ID): LoanApplication {
 export function memberOf(state: WorldState, id: ID): Member {
   return state.members.find((m) => m.id === id) ?? notFound('member', id);
 }
+
+export function joinRequestOf(state: WorldState, id: ID): JoinRequest {
+  return state.joinRequests.find((r) => r.id === id) ?? notFound('request to join', id);
+}
+
+/** A request still waiting for the head's word. */
+function pendingJoin(state: WorldState, id: ID): JoinRequest {
+  const request = joinRequestOf(state, id);
+  if (request.status !== 'PENDING') {
+    const done = request.status === 'ADMITTED' ? 'approved' : 'turned down';
+    throw new WorldError('INVALID_STATE', `${request.name}'s request to join was already ${done}`);
+  }
+  return request;
+}
+
+/** The appraisal score a new member starts on, with no track record yet. */
+export const NEW_MEMBER_SCORE = 600;
 
 export function userOf(state: WorldState, id: ID): User {
   return state.users.find((u) => u.id === id) ?? notFound('user', id);
@@ -1339,6 +1392,87 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
         { on: event.on, narration: `Members' advance paid to the federation on ${entry.tranche.sanctionRef}`, sourceType: 'ADVANCE_REMITTANCE', sourceId: event.advanceId },
         (header) => advanceRemittanceEntry(header, event.amount),
       );
+    }
+
+    case 'MEMBER_JOIN_REQUESTED': {
+      requireNotAfterClock(state, event.on, 'a request to join');
+      if (state.joinRequests.some((r) => r.id === event.requestId)) {
+        throw new WorldError('DUPLICATE_ID', `request ${event.requestId} already exists`);
+      }
+      if (state.users.some((u) => u.id === event.userId)) {
+        throw new WorldError('DUPLICATE_ID', `user ${event.userId} already exists`);
+      }
+      const society = societyOf(state, event.societyId);
+      const where = isFederationBook(society) ? 'the federation' : society.name;
+      const member = state.members.find((m) => m.societyId === society.id && m.phone === event.phone);
+      if (member) throw new WorldError('INVALID_STATE', `${event.phone} is already the number of ${member.name}, a member of ${where}`);
+      const waiting = state.joinRequests.find((r) => r.societyId === society.id && r.phone === event.phone && r.status === 'PENDING');
+      if (waiting) throw new WorldError('INVALID_STATE', `${waiting.name} has already asked to join ${where} from ${event.phone}`);
+      const name = event.name.trim();
+      return {
+        ...state,
+        joinRequests: [
+          ...state.joinRequests,
+          { id: event.requestId, societyId: society.id, userId: event.userId, name, phone: event.phone, requestedOn: event.on, status: 'PENDING' },
+        ],
+        users: [
+          ...state.users,
+          {
+            id: event.userId,
+            name,
+            role: 'MEMBER',
+            title: isFederationBook(society) ? 'Federation member' : 'Member',
+            societyId: society.id,
+            joinRequestId: event.requestId,
+          },
+        ],
+      };
+    }
+
+    case 'MEMBER_ADMITTED': {
+      requireNotAfterClock(state, event.on, 'admitting a member');
+      const request = pendingJoin(state, event.requestId);
+      const actor = requireActor(state, event.recordedBy, 'ADMIT_MEMBER', request.societyId);
+      if (state.members.some((m) => m.id === event.memberId)) {
+        throw new WorldError('DUPLICATE_ID', `member ${event.memberId} already exists`);
+      }
+      if (state.members.some((m) => m.membershipNo === event.membershipNo)) {
+        throw new WorldError('DUPLICATE_ID', `membership number ${event.membershipNo} is already taken`);
+      }
+      const member: Member = {
+        id: event.memberId,
+        societyId: request.societyId,
+        membershipNo: event.membershipNo,
+        name: request.name,
+        village: event.village.trim(),
+        phone: request.phone,
+        joinedOn: event.on,
+        shareCapital: event.shareCapital,
+        occupation: event.occupation.trim(),
+        // A new member has no track record yet: the middle of the range.
+        internalScore: NEW_MEMBER_SCORE,
+        status: 'ACTIVE',
+      };
+      return {
+        ...state,
+        members: [...state.members, member],
+        users: state.users.map((u) => (u.id === request.userId ? { ...u, memberId: member.id } : u)),
+        joinRequests: state.joinRequests.map((r) =>
+          r.id === request.id ? { ...r, status: 'ADMITTED', decidedOn: event.on, decidedBy: actor.id, memberId: member.id } : r,
+        ),
+      };
+    }
+
+    case 'MEMBER_JOIN_DECLINED': {
+      requireNotAfterClock(state, event.on, 'turning down a request to join');
+      const request = pendingJoin(state, event.requestId);
+      const actor = requireActor(state, event.recordedBy, 'ADMIT_MEMBER', request.societyId);
+      return {
+        ...state,
+        joinRequests: state.joinRequests.map((r) =>
+          r.id === request.id ? { ...r, status: 'DECLINED', decidedOn: event.on, decidedBy: actor.id, reason: event.reason.trim() } : r,
+        ),
+      };
     }
 
     case 'PERIOD_CLOSED': {

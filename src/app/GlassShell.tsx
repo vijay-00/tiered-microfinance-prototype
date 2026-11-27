@@ -85,8 +85,12 @@ function useWaiting(tier: Tier): Record<string, number> {
           needsFieldVisit(a.purpose, s.world.policy),
       ).length,
   );
+  // People asking to join the books this person heads.
+  const joining = useAppStore((s) => s.world.joinRequests.filter((r) => r.societyId === bookId && r.status === 'PENDING').length);
   if (tier === 'field') return { '/visits': visits };
-  return tier === 'apex' ? { '/apex/requests': requests, '/applications': applications } : { '/applications': applications, '/tranches': toDraw };
+  return tier === 'apex'
+    ? { '/apex/requests': requests, '/applications': applications, '/members': joining }
+    : { '/members': joining, '/applications': applications, '/tranches': toDraw };
 }
 
 /** Where the open or closed sidebar is remembered, so it stays as the person left it. */
@@ -162,7 +166,7 @@ function GlassSidebar({
         {NAV[info.tier].filter((group) => !group.hidden && (hasBook || !group.federationBook)).map((group, i) => (
           <Fragment key={group.label ?? i}>
             {group.label ? <div className="grp">{group.label}</div> : null}
-            {group.items.filter((item) => !item.hidden).map((item) => {
+            {group.items.filter((item) => !item.hidden && (!item.membersOnly || user.memberId)).map((item) => {
               const count = waiting[item.to] ?? 0;
               return (
                 <NavLink
@@ -203,6 +207,16 @@ export const GlassShell = forwardRef<HTMLElement>(function GlassShell(_props, ma
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const crumbs = crumbsFor(pathname, tier, world);
   const [collapsed, toggle] = useSidebarCollapsed();
+  // Asking to join comes before any login: a screen of its own, with no menu.
+  if (pathname === '/join') {
+    return (
+      <div className="glass flex-1">
+        <main id="main" ref={mainRef} tabIndex={-1} className="g-content g-join-screen">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="glass flex-1">
       <div className={collapsed ? 'g-app collapsed' : 'g-app'}>

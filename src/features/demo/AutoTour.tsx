@@ -109,7 +109,8 @@ export function AutoTourProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (i: number, done: ReadonlySet<number>) => {
       const scene = TOUR[i]!;
-      if (scene.userId) store.getState().switchUser(scene.userId);
+      const userId = done.has(i) ? (scene.userAfter?.(ids.current) ?? scene.userId) : scene.userId;
+      if (userId) store.getState().switchUser(userId);
       const path = done.has(i) && scene.after ? scene.after(ids.current) : scene.path(ids.current);
       // After the switch of person has rendered, so the tier guard's redirect does not win.
       setTimeout(() => navigate(path), 0);
@@ -260,7 +261,9 @@ export function AutoTourProvider({ children }: { children: ReactNode }) {
   const total = durationOf(scene);
   // First the message the person gets on logging in, if any; then, before they
   // act, what they will use; after, what it changed.
-  const who = useAppStore((s) => whoIs(s.world, scene.userId));
+  // Someone who asked to join is on screen as themselves once they have.
+  const onScreen = acted.has(index) ? (scene.userAfter?.(ids.current) ?? scene.userId) : scene.userId;
+  const who = useAppStore((s) => whoIs(s.world, onScreen));
   const messageNow = !!scene.message && !acted.has(index) && elapsed < total * MESSAGE_UNTIL;
   const spotNow = messageNow ? undefined : acted.has(index) ? (scene.spotAfter ?? undefined) : scene.spot;
 

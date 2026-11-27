@@ -1,12 +1,13 @@
 import { compareISO, financialYear } from '@/domain/dates';
 import { collectionsQueue } from '@/domain/servicing';
-import type { AttachedDocument, ID, ISODate, LoanPurpose, Paise, PaymentMode } from '@/domain/types';
+import { isFederationBook, type AttachedDocument, type ID, type ISODate, type LoanPurpose, type Paise, type PaymentMode } from '@/domain/types';
 import type { ReceiptSource } from '@/domain/reconciliation';
 import {
   applyEvent,
   nextDueDate,
   nextRemittanceDate,
   positionOf,
+  joinRequestOf,
   remittanceDueFor,
   societyOf,
   type WorldEvent,
@@ -436,4 +437,64 @@ export function drawAndDisburseEvents(
     return loanId;
   });
   return { drawn, loanIds, events };
+}
+
+// ---------------------------------------------------------------------------
+// Joining
+// ---------------------------------------------------------------------------
+
+export interface JoinInput {
+  name: string;
+  /** As the register keeps it: +91 98765 43210. */
+  phone: string;
+  /** A society, or the federation's own book of direct members. */
+  societyId: ID;
+}
+
+/** Someone asks to join: a request for the head, and a login of their own to follow it. */
+export function joinRequestEvent(world: WorldState, input: JoinInput): { event: WorldEvent; requestId: ID; userId: ID } {
+  const requestId = `join_${String(highest(world.joinRequests.map((r) => r.id), /^join_(\d+)$/) + 1).padStart(3, '0')}`;
+  const userId = `usr_join_${String(highest(world.users.map((u) => u.id), /^usr_join_(\d+)$/) + 1).padStart(3, '0')}`;
+  return {
+    event: { type: 'MEMBER_JOIN_REQUESTED', on: world.clock, requestId, userId, ...input, name: input.name.trim() },
+    requestId,
+    userId,
+  };
+}
+
+/**
+ * ANN-M-0903 for a society's member, numbered on from its register;
+ * PACF-D-0002 for one of the federation's own direct members.
+ */
+export function nextMembershipNo(world: WorldState, societyId: ID): string {
+  const society = societyOf(world, societyId);
+  const prefix = isFederationBook(society) ? `${world.federation.shortName}-D-` : `${society.code}-M-`;
+  const last = highestAfter(world.members.map((m) => m.membershipNo), prefix);
+  return `${prefix}${String(last + 1).padStart(4, '0')}`;
+}
+
+export function nextMemberId(world: WorldState): ID {
+  return `mem_${String(highest(world.members.map((m) => m.id), /^mem_(\d+)$/) + 1).padStart(3, '0')}`;
+}
+
+export interface AdmitInput {
+  requestId: ID;
+  village: string;
+  occupation: string;
+  shareCapital: Paise;
+}
+
+export function admitEvent(world: WorldState, input: AdmitInput, recordedBy: ID): { event: WorldEvent; memberId: ID; membershipNo: string } {
+  const request = joinRequestOf(world, input.requestId);
+  const memberId = nextMemberId(world);
+  const membershipNo = nextMembershipNo(world, request.societyId);
+  return {
+    event: { type: 'MEMBER_ADMITTED', on: world.clock, ...input, memberId, membershipNo, recordedBy },
+    memberId,
+    membershipNo,
+  };
+}
+
+export function declineJoinEvent(world: WorldState, requestId: ID, reason: string, recordedBy: ID): WorldEvent {
+  return { type: 'MEMBER_JOIN_DECLINED', on: world.clock, requestId, reason, recordedBy };
 }

@@ -383,6 +383,8 @@ export const userSchema = z.object({
   societyId: idSchema.optional(),
   /** Present only for the member role: the member this login belongs to. */
   memberId: idSchema.optional(),
+  /** A login made by someone asking to join: present from the request on, a member only once admitted. */
+  joinRequestId: idSchema.optional(),
 });
 export type User = z.infer<typeof userSchema>;
 
@@ -401,6 +403,33 @@ export const memberSchema = z.object({
   status: z.enum(['ACTIVE', 'DORMANT', 'EXITED']),
 });
 export type Member = z.infer<typeof memberSchema>;
+
+/** The phone number a member gives, as the register keeps it: +91 98765 43210. */
+export const PHONE_PATTERN = /^\+91 \d{5} \d{5}$/;
+
+/**
+ * Someone asking to join a society, or the federation directly. They give
+ * only their name and phone number; the head of the society (its secretary,
+ * or for the federation the apex officer) admits them, completing the
+ * register, or turns them down with a reason.
+ */
+export const joinRequestSchema = z.object({
+  id: idSchema,
+  /** The society they ask to join, or the federation's own book of direct members. */
+  societyId: idSchema,
+  /** Their login, made when they ask. */
+  userId: idSchema,
+  name: z.string().min(1),
+  phone: z.string().regex(PHONE_PATTERN),
+  requestedOn: isoDateSchema,
+  status: z.enum(['PENDING', 'ADMITTED', 'DECLINED']),
+  decidedOn: isoDateSchema.optional(),
+  decidedBy: idSchema.optional(),
+  reason: z.string().optional(),
+  /** The member they became, once admitted. */
+  memberId: idSchema.optional(),
+});
+export type JoinRequest = z.infer<typeof joinRequestSchema>;
 
 /** A document on file. Only its name and size: a demo keeps no file contents. */
 export const attachedDocumentSchema = z.object({

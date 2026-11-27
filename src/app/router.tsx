@@ -20,6 +20,7 @@ import { MemberHomePage } from '@/features/member/MemberHomePage';
 import { MemberApplyPage } from '@/features/member/MemberApplyPage';
 import { MemberLoanPage } from '@/features/member/MemberLoanPage';
 import { MemberProfilePage } from '@/features/members/MemberProfilePage';
+import { JoinPage } from '@/features/join/JoinPage';
 import { MembersPage } from '@/features/members/MembersPage';
 import { PlaceholderPage } from '@/features/placeholder/PlaceholderPage';
 import { PoolBuilderPage } from '@/features/pools/PoolBuilderPage';
@@ -102,6 +103,8 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     children: [
       { index: true, element: <HomeRedirect /> },
+      // Asking to join comes before any login, so every role reaches it.
+      { path: 'join', element: <JoinPage /> },
       ...SCREENS.map((screen) => ({
         path: screen.path,
         element: <RequireTier tiers={[screen.tier, ...(screen.also ?? [])]}>{pageFor(screen)}</RequireTier>,

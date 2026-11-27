@@ -12,11 +12,14 @@ import {
   directDisburseEvent,
   drawAndDisburseEvents,
   fieldVisitEvent,
+  admitEvent,
+  joinRequestEvent,
   paymentEvent,
   remittanceEvent,
   sanctionEvent,
   savePoolEvents,
 } from '@/store/commands';
+import { FEDERATION_BOOK_ID } from '@/data/seed';
 
 /**
  * The automatic tour, for a presenter in front of a room. It plays by itself:
@@ -38,6 +41,11 @@ export type Chapter = 'map' | 'society' | 'federation' | 'end';
 
 /** What the tour has made so far, so later scenes can open it. */
 export interface TourIds {
+  /** Who asked to join, and their login: the society's new member, then the federation's. */
+  societyJoin?: ID;
+  societyJoiner?: ID;
+  federationJoin?: ID;
+  federationJoiner?: ID;
   societyApplication?: ID;
   pool?: ID;
   tranche?: ID;
@@ -65,6 +73,11 @@ export interface TourScene {
   readonly direction?: 'up' | 'down';
   /** The person whose screen this is. */
   readonly userId?: ID;
+  /**
+   * The person whose screen it is once they have acted, when the act made
+   * them: someone asking to join has a login only from then on.
+   */
+  readonly userAfter?: (ids: TourIds) => ID | undefined;
   /** The screen before the person acts. */
   readonly path: (ids: TourIds) => string;
   /** What the person does, in words, shown while the app does it. */
@@ -189,6 +202,18 @@ function appraiseAndApprove(store: AppStore, applicationId: ID, by: ID, monthlyI
   ]);
 }
 
+/** Someone new asks to join, with a name and a phone number, and is logged in as themselves. */
+function askToJoin(store: AppStore, input: { name: string; phone: string; societyId: ID }): { requestId: ID; userId: ID } {
+  const { event, requestId, userId } = joinRequestEvent(world(store), input);
+  dispatch(store, [event]);
+  store.getState().switchUser(userId);
+  return { requestId, userId };
+}
+
+function admit(store: AppStore, requestId: ID, by: ID, register: { village: string; occupation: string }): void {
+  dispatch(store, [admitEvent(world(store), { requestId, ...register, shareCapital: 100_000 }, by).event]);
+}
+
 /** The clock on to the loan's first due date, and the member pays that instalment by UPI. */
 function payFirstInstalment(store: AppStore, loanId: ID, member: { userId: ID }): void {
   const due: ISODate = world(store).loans[loanId]!.loan.firstDueOn;
@@ -212,7 +237,42 @@ export const TOUR: readonly TourScene[] = [
     long: true,
   },
 
-  // A society member's loan: up the ladder, down, and back up again.
+  // A new member joins the society first; then a member's loan goes up the ladder, down, and back up again.
+  {
+    chapter: 'society',
+    rung: 'MEMBER',
+    direction: 'up',
+    title: 'A new member asks to join',
+    spot: { find: region('Join form'), say: 'Murugan gives just his name and mobile number, and picks Annapoorani Credit Society' },
+    spotAfter: { find: region('Your request to join'), say: 'Sent. He is logged in at once, and sees that the Society Secretary has his request' },
+    caption:
+      'Murugan Arumugam wants to join Annapoorani Credit Society. On the sign-up screen he gives only his name and mobile number and picks the society. He gets a login straight away, so he can follow his request.',
+    path: () => '/join',
+    doing: 'Murugan asks to join the society',
+    act: (store) => {
+      const { requestId, userId } = askToJoin(store, { name: 'Murugan Arumugam', phone: '+91 98421 36570', societyId: 'soc_1' });
+      return { societyJoin: requestId, societyJoiner: userId };
+    },
+    userAfter: (ids) => ids.societyJoiner,
+    after: () => '/me',
+  },
+  {
+    chapter: 'society',
+    rung: 'SOCIETY',
+    direction: 'up',
+    title: 'The society admits the new member',
+    message: 'When Society Secretary Meenakshi logs in, this message tells her Murugan asks to join',
+    messageKinds: ['JOIN_REQUEST'],
+    spot: { find: region('Waiting to join'), say: 'Society Secretary Meenakshi checks who Murugan is, then approves him' },
+    spotAfter: { find: firstRow('Members of the society'), say: 'Murugan is on the register with his membership number. He can now apply for a loan, like every member' },
+    caption:
+      'Society Secretary Meenakshi Sundaram, the head of the society, sees Murugan’s request on the Members screen. She completes the register with his village and occupation and approves him. He gets his membership number, and the rest works as for every member.',
+    userId: SECRETARY,
+    path: () => '/members',
+    doing: 'Society Secretary Meenakshi approves Murugan',
+    act: (store, ids) => admit(store, ids.societyJoin!, SECRETARY, { village: 'Alanganallur', occupation: 'Vegetable vendor' }),
+    after: () => '/members',
+  },
   {
     chapter: 'society',
     rung: 'MEMBER',
@@ -440,6 +500,41 @@ export const TOUR: readonly TourScene[] = [
       'Now a different member. Some members belong to the federation itself. For them the federation acts as their society: it decides, pays from its own funds and collects. There is no society and no batch in between.',
     path: () => '/apex',
     long: true,
+  },
+  {
+    chapter: 'federation',
+    rung: 'MEMBER',
+    direction: 'up',
+    title: 'A new member asks to join the federation',
+    spot: { find: region('Join form'), say: 'Lakshmi gives her name and mobile number, and picks the federation itself' },
+    spotAfter: { find: region('Your request to join'), say: 'Sent to the federation. The Apex Officer decides, as a society’s secretary would' },
+    caption:
+      'Lakshmi Ramasamy wants to borrow from the federation directly, with no society in between. On the same sign-up screen she gives her name and mobile number and picks the federation.',
+    path: () => '/join',
+    doing: 'Lakshmi asks to join the federation',
+    act: (store) => {
+      const { requestId, userId } = askToJoin(store, { name: 'Lakshmi Ramasamy', phone: '+91 94862 51730', societyId: FEDERATION_BOOK_ID });
+      return { federationJoin: requestId, federationJoiner: userId };
+    },
+    userAfter: (ids) => ids.federationJoiner,
+    after: () => '/me',
+  },
+  {
+    chapter: 'federation',
+    rung: 'FEDERATION',
+    direction: 'up',
+    title: 'The federation admits the new member',
+    message: 'When Apex Officer Dr. Sudha logs in, this message tells her Lakshmi asks to join the federation',
+    messageKinds: ['JOIN_REQUEST'],
+    spot: { find: region('Waiting to join'), say: 'For its own members the federation is the head: Apex Officer Dr. Sudha approves Lakshmi' },
+    spotAfter: { find: firstRow('Members of the society'), say: 'Lakshmi is now a direct member of the federation, with her own membership number' },
+    caption:
+      'For the federation’s own members, Apex Officer Dr. Sudha does what a society’s secretary does. She completes the register and approves Lakshmi, who becomes a direct member of the federation.',
+    userId: APEX,
+    path: () => '/members',
+    doing: 'Apex Officer Dr. Sudha approves Lakshmi',
+    act: (store, ids) => admit(store, ids.federationJoin!, APEX, { village: 'Tiruchirappalli', occupation: 'Tailor' }),
+    after: () => '/members',
   },
   {
     chapter: 'federation',

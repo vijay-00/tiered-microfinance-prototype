@@ -14,6 +14,7 @@ import { useAppStore, useRepositories } from '@/store/context';
 import { isFederationBook } from '@/domain/types';
 import { selectCurrentUser } from '@/store/selectors';
 import { MemberPayDialog } from './MemberPayDialog';
+import { JoinStatusPage } from '@/features/join/JoinStatusPage';
 
 /**
  * The member's own view. It shows the retail rate and nothing else about
@@ -21,6 +22,12 @@ import { MemberPayDialog } from './MemberPayDialog';
  * business, and this screen never receives them.
  */
 export function MemberHomePage() {
+  const user = useAppStore(selectCurrentUser);
+  // Asked to join and not admitted yet: where the request stands.
+  return user.memberId ? <MemberLoansHome /> : <JoinStatusPage />;
+}
+
+function MemberLoansHome() {
   const user = useAppStore(selectCurrentUser);
   const version = useAppStore((s) => s.world.eventCount);
   const repositories = useRepositories();

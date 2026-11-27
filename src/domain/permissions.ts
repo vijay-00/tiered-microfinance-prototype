@@ -15,7 +15,8 @@ export type Action =
   | 'REVIEW_POOL'
   | 'DISBURSE'
   | 'RECORD_PAYMENT'
-  | 'RECORD_REMITTANCE';
+  | 'RECORD_REMITTANCE'
+  | 'ADMIT_MEMBER';
 
 export const PERMISSIONS: Readonly<Record<Action, readonly Role[]>> = {
   // A member may apply for themselves; the reducer refuses an application for anyone else.
@@ -32,6 +33,8 @@ export const PERMISSIONS: Readonly<Record<Action, readonly Role[]>> = {
   // A member may pay their own loan by UPI; the reducer refuses anything else.
   RECORD_PAYMENT: ['LOAN_OFFICER', 'SECRETARY', 'MEMBER'],
   RECORD_REMITTANCE: ['SECRETARY'],
+  // The head of the society admits a new member, or turns them down.
+  ADMIT_MEMBER: ['SECRETARY'],
 };
 
 /** Actions taken for the federation, by people who belong to no society. */
@@ -50,6 +53,7 @@ export const FEDERATION_BOOK_PERMISSIONS: Readonly<Partial<Record<Action, readon
   DECIDE_APPLICATION: ['APEX_OFFICER'],
   DISBURSE: ['APEX_OFFICER'],
   RECORD_PAYMENT: ['APEX_OFFICER'],
+  ADMIT_MEMBER: ['APEX_OFFICER'],
 };
 
 /** Whether this role acts for the federation on its own book of direct members. */
@@ -72,6 +76,7 @@ export const ACTION_VERBS: Readonly<Record<Action, string>> = {
   DISBURSE: 'draw down or disburse',
   RECORD_PAYMENT: 'record a payment',
   RECORD_REMITTANCE: 'record a remittance',
+  ADMIT_MEMBER: 'admit or turn down a new member',
 };
 
 export function can(role: Role, action: Action): boolean {

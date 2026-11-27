@@ -1,6 +1,6 @@
 import { Check, Info, Landmark, Users } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { DocumentSlots } from '@/components/Documents';
 import { LoadingTiles } from '@/components/LoadingTiles';
 import { Field, Input, NativeSelect } from '@/components/ui/form';
@@ -25,6 +25,12 @@ const REQUIRED_DOCUMENTS = ['Aadhaar card', 'PAN card', 'Bank passbook', 'Income
  * the apex officer. A member applies only to their own lender.
  */
 export function MemberApplyPage() {
+  const user = useAppStore(selectCurrentUser);
+  // Only a member applies: someone still waiting to join goes back to their request.
+  return user.memberId ? <ApplyForm /> : <Navigate to="/me" replace />;
+}
+
+function ApplyForm() {
   const user = useAppStore(selectCurrentUser);
   const policy = useAppStore((s) => s.world.policy);
   const clock = useAppStore((s) => s.world.clock);

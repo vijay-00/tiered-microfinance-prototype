@@ -22,6 +22,14 @@ describe('the automatic tour', () => {
     }
     const world = store.getState().world;
 
+    // Two new people joined, one to the society and one to the federation, each admitted by its head.
+    const joined = world.joinRequests.map((r) => [r.name, r.societyId, r.status, world.users.find((u) => u.id === r.decidedBy)?.role]);
+    expect(joined).toEqual([
+      ['Murugan Arumugam', 'soc_1', 'ADMITTED', 'SECRETARY'],
+      ['Lakshmi Ramasamy', 'soc_fed', 'ADMITTED', 'APEX_OFFICER'],
+    ]);
+    expect(world.users.filter((u) => u.joinRequestId).every((u) => u.memberId)).toBe(true);
+
     // The society member: batched, sanctioned, paid out by the society, repaid, remitted.
     const societyLoan = world.loans[ids.societyLoan!]!;
     expect(societyLoan.loan).toMatchObject({ societyId: 'soc_1', trancheId: ids.tranche });

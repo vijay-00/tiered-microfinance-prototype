@@ -1,10 +1,10 @@
-import { BadgeCheck, Banknote, CircleX, FileText, Landmark, MapPin, Smartphone } from 'lucide-react';
+import { BadgeCheck, Banknote, CircleX, FileText, Landmark, MapPin, Smartphone, UserPlus } from 'lucide-react';
 import { useAutoTour } from '@/features/demo/AutoTour';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { formatBps, formatPaise } from '@/domain/money';
-import { noticesFor, type ApplicationNotice, type Notice, type PaymentNotice, type PoolNotice } from '@/domain/views';
+import { noticesFor, type ApplicationNotice, type JoinNotice, type Notice, type PaymentNotice, type PoolNotice } from '@/domain/views';
 import { formatTenure } from '@/domain/machines';
 import { PURPOSE_LABEL } from '@/lib/labels';
 import { useAppStore } from '@/store/context';
@@ -31,7 +31,45 @@ export interface Copy {
 /** The words, icon and action of a pop-up. The automatic tour shows the same, without the dialog. */
 export function copyFor(n: Notice): Copy {
   if (n.kind === 'PAYMENT') return paymentCopy(n);
+  if ('joining' in n) return joinCopy(n);
   return 'poolId' in n ? poolCopy(n) : applicationCopy(n);
+}
+
+function joinCopy(n: JoinNotice): Copy {
+  switch (n.kind) {
+    case 'JOIN_REQUEST':
+      return {
+        title: 'A new member asks to join',
+        body: n.direct
+          ? `${n.name} asks to join the federation directly, as one of its own members. Check who they are, then admit them or turn them down.`
+          : `${n.name} asks to join ${n.joining}. Check who they are, then admit them or turn them down.`,
+        action: 'See the request',
+        to: '/members',
+        later: 'Later',
+        icon: UserPlus,
+        tone: 'accent',
+      };
+    case 'JOIN_ADMITTED':
+      return {
+        title: `Welcome to ${n.joining}`,
+        body: `You are now a member${n.membershipNo ? `, number ${n.membershipNo}` : ''}. You can apply for a loan.`,
+        action: 'Apply for a loan',
+        to: '/me/apply',
+        later: 'Close',
+        icon: BadgeCheck,
+        tone: 'good',
+      };
+    case 'JOIN_DECLINED':
+      return {
+        title: 'Your request to join was not approved',
+        body: `${n.joining} did not admit you${n.reason ? `: ${n.reason}` : '.'}`,
+        action: 'See where it stands',
+        to: '/me',
+        later: 'Close',
+        icon: CircleX,
+        tone: 'bad',
+      };
+  }
 }
 
 function paymentCopy(n: PaymentNotice): Copy {
