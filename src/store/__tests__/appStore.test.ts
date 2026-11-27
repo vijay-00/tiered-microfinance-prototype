@@ -166,19 +166,22 @@ describe('the role a first visit opens as', () => {
   });
 });
 
-const DEMO = { societyId: 'soc_1', members: 1 };
+const DEMO = { societyId: 'soc_1', members: 2 };
 
 describe('the demo’s clean start', () => {
   const store = createAppStore({ demo: DEMO, today: '2026-10-30' });
   const world = () => store.getState().world;
 
-  it("opens on today with one society and the federation's own book, two members to log in as, one of each", () => {
+  it("opens on today with one society and the federation's own book, two society members and one federation member to log in as", () => {
     expect(store.getState().demo).toBe(true);
     expect(world().clock).toBe('2026-10-30');
     expect(world().societies.map((s) => s.name)).toEqual(['Annapoorani Credit Society', 'Ponni Apex Credit Federation (direct members)']);
     const roles = world().users.map((u) => u.role);
-    expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.societyId)).toEqual(['soc_1', 'soc_fed']);
-    expect(roles.filter((r) => r === 'MEMBER')).toHaveLength(2);
+    const memberLogins = world().users.filter((u) => u.role === 'MEMBER');
+    expect(memberLogins.map((u) => u.societyId)).toEqual(['soc_1', 'soc_1', 'soc_fed']);
+    expect(memberLogins.map((u) => u.name)).toEqual(['Veerappan Pandian', 'Vijaya Shanmugam', 'Rajeswari Natarajan']);
+    // Each login is its own member, so each sees only their own loans.
+    expect(new Set(memberLogins.map((u) => u.memberId)).size).toBe(3);
     // The auditor is hidden for now, so the clean start has no login for it.
     expect(roles.filter((r) => r !== 'MEMBER').sort()).toEqual(['APEX_OFFICER', 'GENERAL_MANAGER', 'LOAN_OFFICER', 'REGISTRAR', 'SECRETARY']);
   });

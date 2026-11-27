@@ -11,7 +11,7 @@ import { TOUR, type TourIds } from '../tourScript';
  */
 describe('the automatic tour', () => {
   it('plays every scene on the clean start, and leaves both journeys complete', () => {
-    const store = createAppStore({ demo: { societyId: 'soc_1', members: 1 }, today: '2026-11-26' });
+    const store = createAppStore({ demo: { societyId: 'soc_1', members: 2 }, today: '2026-11-26' });
     let ids: TourIds = {};
     for (const scene of TOUR) {
       if (scene.userId) store.getState().switchUser(scene.userId);

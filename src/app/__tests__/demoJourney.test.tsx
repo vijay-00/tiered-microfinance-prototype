@@ -21,7 +21,7 @@ import { renderApp } from '@/test/renderApp';
  * society.
  */
 
-const DEMO = { demo: { societyId: 'soc_1', members: 1 }, startAs: 'APEX_OFFICER' as const };
+const DEMO = { demo: { societyId: 'soc_1', members: 2 }, startAs: 'APEX_OFFICER' as const };
 const demoBar = () => screen.getByRole('region', { name: 'Demo controls' });
 const sidebar = () => screen.getByRole('navigation', { name: 'Main' });
 type Ui = ReturnType<typeof renderApp>['user'];
@@ -43,8 +43,8 @@ describe('the demo, every rung of the ladder', () => {
     const world = () => store.getState().world;
     await waitFor(() => expect(router.state.location.pathname).toBe('/apex'));
 
-    // Two members: one of the society, one of the federation itself.
-    expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.name)).toEqual(['Veerappan Pandian', 'Rajeswari Natarajan']);
+    // Three members: two of the society, one of the federation itself.
+    expect(world().users.filter((u) => u.role === 'MEMBER').map((u) => u.name)).toEqual(['Veerappan Pandian', 'Vijaya Shanmugam', 'Rajeswari Natarajan']);
 
     // The federation member applies, with no lender to choose: theirs is the federation.
     await viewAs(user, 'Member');

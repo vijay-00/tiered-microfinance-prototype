@@ -8,7 +8,7 @@ import { renderApp } from '@/test/renderApp';
  * start fresh.
  */
 
-const DEMO = { demo: { societyId: 'soc_1', members: 1 }, today: '2026-11-26' } as const;
+const DEMO = { demo: { societyId: 'soc_1', members: 2 }, today: '2026-11-26' } as const;
 const bar = () => screen.getByRole('region', { name: 'Automatic tour' });
 
 async function openTour(user: ReturnType<typeof renderApp>['user']) {
