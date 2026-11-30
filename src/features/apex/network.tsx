@@ -8,7 +8,7 @@ import { loanTypes } from '@/domain/types';
 import { plural } from '@/lib/format';
 import { percent, PURPOSE_LABEL } from '@/lib/labels';
 import { useAppStore } from '@/store/context';
-import { useDrill } from './drill';
+import { DrillTarget, useDrill } from './drill';
 import { Pill } from './glass';
 
 /**
@@ -126,7 +126,12 @@ export function CollectionCard({ data, className = 'g-s4' }: { data: NetworkAnal
   return (
     <section className={`g-card ${className} g-col`} aria-label="Collection efficiency">
       <span className="g-lbl">Collection efficiency</span>
-      <div className="g-big sm num">{due > 0 ? percent(paid / due) : '–'}</div>
+      <DrillTarget
+        label={`Collection efficiency this year: ${due > 0 ? percent(paid / due) : 'nothing fell due'}`}
+        query={{ kind: 'COLLECTION', from: data.yearFrom, to: data.asOf, label: 'Collection this year' }}
+      >
+        <div className="g-big sm num">{due > 0 ? percent(paid / due) : '–'}</div>
+      </DrillTarget>
       <div className="g-sub">Of every rupee that fell due this year, how much members paid</div>
       <div role="group" aria-label="Collection efficiency each month" className={at !== undefined ? 'g-dim' : undefined} style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 110, marginTop: 18 }} onMouseLeave={() => setAt(undefined)}>
         {data.months.map((m, i) => {
@@ -233,6 +238,118 @@ export function LoanTypeColumns({ byPurpose, className = 'g-s4' }: { byPurpose: 
             </span>
           </span>
         ))}
+      </div>
+    </section>
+  );
+}
+
+const AGE_COLORS = ['#1f9e6a', '#f5b041', '#f08a4b', '#e0583c', '#a3243b'];
+const GAUGE = Math.PI * 60;
+
+/**
+ * Overdue and at risk: the share of principal past the grace period as a
+ * gauge, and every rupee owed in one bar split by days past due. The gauge,
+ * each part of the bar and each line of the key open the loans behind them.
+ */
+export function OverdueCard({ data, className = 'g-s4' }: { data: NetworkAnalytics; className?: string }) {
+  const [at, setAt] = useState<number | undefined>(undefined);
+  const drill = useDrill();
+  const graceDays = useAppStore((s) => s.world.policy.graceDays);
+  const owed = data.headline.outstanding;
+  const risk = Math.min(1, data.headline.atRisk);
+  const tone = risk < 0.05 ? '#1f9e6a' : risk < 0.1 ? '#f08a4b' : '#d63851';
+  const loans = data.ageing.reduce((t, b) => t + b.loans, 0);
+  const share = (v: number) => (owed > 0 ? v / owed : 0);
+  const open = (i: number) => {
+    const b = data.ageing[i]!;
+    drill({ kind: 'AGE', ...AGE_BOUNDS[i]!, label: `Loans ${b.label.toLowerCase() === 'current' ? 'that are current' : `${b.label} late`}` });
+  };
+  // Where each part of the bar starts, for its hover card.
+  const starts = data.ageing.map((_, i) => data.ageing.slice(0, i).reduce((t, b) => t + share(b.principal), 0));
+  const hovered = at !== undefined ? data.ageing[at] : undefined;
+  return (
+    <section className={`g-card ${className}`} aria-label="Overdue and at risk">
+      <span className="g-lbl">Overdue and at risk</span>
+      <div className="g-sub">Principal owed, by days past due</div>
+      <div className="g-overdue">
+        <DrillTarget
+          className="g-gauge"
+          label={`Portfolio at risk: ${percent(risk, 1)}`}
+          query={{ kind: 'OWED', minDaysLate: graceDays + 1, label: 'Portfolio at risk' }}
+        >
+          <svg viewBox="0 0 150 92" width="100%" aria-hidden>
+            <path d="M15 80 A60 60 0 0 1 135 80" fill="none" stroke="#f1eef9" strokeWidth="14" strokeLinecap="round" />
+            {risk > 0 ? (
+              <path d="M15 80 A60 60 0 0 1 135 80" fill="none" stroke={tone} strokeWidth="14" strokeLinecap="round" strokeDasharray={`${Math.max(2, risk * GAUGE)} ${GAUGE}`} />
+            ) : null}
+            <text x="75" y="70" textAnchor="middle" style={{ fontFamily: 'Nunito, sans-serif', fontSize: 24, fontWeight: 800, fill: 'var(--g-ink)' }}>{percent(risk, 1)}</text>
+            <text x="75" y="88" textAnchor="middle" style={{ fontSize: 12, fill: 'var(--g-muted)' }}>portfolio at risk</text>
+          </svg>
+          <span className="g-gauge-note">More than {plural(graceDays, 'day')} late</span>
+        </DrillTarget>
+        <div>
+          <div className="g-ref" style={{ marginBottom: 8 }}>
+            <b className="g-strong num">{formatPaise(owed)}</b> owed on {plural(loans, 'loan')}
+          </div>
+          <div style={{ position: 'relative' }} onMouseLeave={() => setAt(undefined)}>
+            <div className={`g-agebar${at !== undefined ? ' g-dim' : ''}`}>
+              {owed > 0 ? (
+                data.ageing.map((b, i) =>
+                  b.principal > 0 ? (
+                    <button
+                      key={b.label}
+                      type="button"
+                      className={`g-pick${at === i ? ' on' : ''}`}
+                      aria-label={`${b.label}: ${formatPaise(b.principal)} on ${plural(b.loans, 'loan')}, ${percent(share(b.principal))}. Show what is behind it`}
+                      onMouseEnter={() => setAt(i)}
+                      onFocus={() => setAt(i)}
+                      onBlur={() => setAt(undefined)}
+                      onClick={() => open(i)}
+                      style={{ width: `${share(b.principal) * 100}%`, background: AGE_COLORS[i] }}
+                    />
+                  ) : null,
+                )
+              ) : (
+                <button
+                  type="button"
+                  className={`g-pick g-agebar-empty${at === 0 ? ' on' : ''}`}
+                  aria-label="Nothing is owed yet. Show what is behind it"
+                  onMouseEnter={() => setAt(0)}
+                  onFocus={() => setAt(0)}
+                  onBlur={() => setAt(undefined)}
+                  onClick={() => open(0)}
+                />
+              )}
+            </div>
+            {hovered ? (
+              <Tip
+                title={owed > 0 ? hovered.label : 'Nothing owed yet'}
+                rows={owed > 0 ? [{ name: 'Owed', value: formatPaise(hovered.principal), color: AGE_COLORS[at!]! }] : []}
+                note={owed > 0 ? `${plural(hovered.loans, 'loan')} · ${percent(share(hovered.principal))} of all owed` : 'Fills in as loans are paid out'}
+                style={{ bottom: 'calc(100% + 10px)', left: `clamp(90px, ${(owed > 0 ? starts[at!]! + share(hovered.principal) / 2 : 0.5) * 100}%, calc(100% - 90px))`, transform: 'translateX(-50%)' }}
+              />
+            ) : null}
+          </div>
+          <div className="g-agekey">
+            {data.ageing.map((b, i) => (
+              <button
+                key={b.label}
+                type="button"
+                className={`g-pick${at === i ? ' on' : ''}`}
+                aria-label={`${b.label}: ${formatPaise(b.principal)} on ${plural(b.loans, 'loan')}. Show what is behind it`}
+                onMouseEnter={() => setAt(i)}
+                onMouseLeave={() => setAt(undefined)}
+                onFocus={() => setAt(i)}
+                onBlur={() => setAt(undefined)}
+                onClick={() => open(i)}
+              >
+                <i style={{ background: AGE_COLORS[i] }} />
+                <span>{b.label.replace(' to ', '–').replace(' days', ' d').replace('Over 90 d', '90+ d')}</span>
+                <b className="num">{owed > 0 ? percent(share(b.principal)) : '–'}</b>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );

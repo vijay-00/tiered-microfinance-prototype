@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import {
   CalendarDays,
   CheckCircle2,
@@ -148,9 +149,9 @@ function MemberSwitcher() {
     const who =
       lender?.kind === "FEDERATION"
         ? "Federation member"
-        : `${lender?.name.replace(/ Credit Society$/, "") ?? "Society"} member`;
+        : `${societyShortName(lender) ?? "Society"} member`;
     // Asked to join and not admitted yet.
-    if (!u.memberId) return `Waiting to join · ${lender?.kind === "FEDERATION" ? "the federation" : (lender?.name.replace(/ Credit Society$/, "") ?? "")}`;
+    if (!u.memberId) return `Waiting to join · ${lender?.kind === "FEDERATION" ? "the federation" : (societyShortName(lender) ?? "")}`;
     return `${who} · ${village ?? ""}`;
   };
   return (

@@ -21,7 +21,7 @@ const SECRETARY = 'usr_secretary';
 const OTHER_SECRETARY = 'usr_secretary_2';
 const KYC = ['Aadhaar card', 'PAN card', 'Ration card', 'Bank passbook', 'Income proof', 'Passport photo'].map((label) => ({ label, fileName: `${label}.pdf`, size: 200_000 }));
 const ASK = { name: 'Murugan Arumugam', phone: '+91 98421 36570', societyId: 'soc_1', documents: KYC };
-const REGISTER = { village: 'Alanganallur', occupation: 'Vegetable vendor', shareCapital: 100_000 };
+const REGISTER = { village: 'Ambattur', occupation: 'Vegetable vendor', shareCapital: 100_000 };
 
 function asked(world = seedWorld()) {
   const { event, requestId, userId } = joinRequestEvent(world, ASK);
@@ -35,7 +35,7 @@ describe('joining a society', () => {
     expect(login).toMatchObject({ role: 'MEMBER', societyId: 'soc_1', joinRequestId: requestId, name: 'Murugan Arumugam' });
     expect(login.memberId).toBeUndefined();
     expect(joinQueue(world, 'soc_1')).toEqual([{ id: requestId, name: 'Murugan Arumugam', phone: '+91 98421 36570', requestedOn: world.clock, documents: KYC }]);
-    expect(joinStatus(world, userId)).toMatchObject({ head: 'the Society Secretary', joining: 'Annapoorani Credit Society', direct: false });
+    expect(joinStatus(world, userId)).toMatchObject({ head: 'the Society Secretary', joining: 'The Chennai Metropolitan Co-operative Housing Society Ltd No.900', direct: false });
     // The society's head hears of it; nobody else does.
     expect(noticesFor(world, SECRETARY).map((n) => n.kind)).toContain('JOIN_REQUEST');
     expect(noticesFor(world, OTHER_SECRETARY).map((n) => n.kind)).not.toContain('JOIN_REQUEST');
@@ -46,8 +46,8 @@ describe('joining a society', () => {
     const { event, memberId, membershipNo } = admitEvent(world, { requestId, ...REGISTER }, SECRETARY);
     const after = applyEvent(world, event);
     const member = after.members.find((m) => m.id === memberId)!;
-    expect(member).toMatchObject({ name: 'Murugan Arumugam', phone: '+91 98421 36570', village: 'Alanganallur', status: 'ACTIVE', joinedOn: after.clock });
-    expect(membershipNo).toMatch(/^ANN-M-\d{4}$/);
+    expect(member).toMatchObject({ name: 'Murugan Arumugam', phone: '+91 98421 36570', village: 'Ambattur', status: 'ACTIVE', joinedOn: after.clock });
+    expect(membershipNo).toMatch(/^MET-M-\d{4}$/);
     expect(after.members.filter((m) => m.membershipNo === membershipNo)).toHaveLength(1);
     // On file with the member, so no loan asks for them again.
     expect(member.documents).toEqual(KYC);

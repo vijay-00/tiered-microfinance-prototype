@@ -41,7 +41,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
     steps: [
       {
         title: 'The member applies',
-        body: 'Veerappan Pandian, a member of Annapoorani society, applies to his society. Pick Mortgage Loan, type an amount, say 40000, and the monthly instalment appears as you type. Attach the documents (Use sample files is quickest) and Send application. A member of the federation itself, Rajeswari Natarajan, applies to the federation instead: for her the apex officer appraises, approves and pays out.',
+        body: 'Veerappan Pandian, a member of Metro Society society, applies to his society. Pick Mortgage Loan, type an amount, say 40000, and the monthly instalment appears as you type. Attach the documents (Use sample files is quickest) and Send application. A member of the federation itself, Rajeswari Natarajan, applies to the federation instead: for her the apex officer appraises, approves and pays out.',
         go: { scenario: 'A', userId: 'usr_member', path: '/me/apply' },
       },
       {
@@ -86,7 +86,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
       },
       {
         title: 'The federation sees it land',
-        body: 'Annapoorani’s remittance appears in its record, on the day and in full, and its outstanding comes down.',
+        body: 'Metro Society’s remittance appears in its record, on the day and in full, and its outstanding comes down.',
         go: { userId: 'usr_apex', path: '/apex/societies/soc_1' },
       },
     ],
@@ -99,7 +99,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
     steps: [
       {
         title: 'The margin the schedules promised, and the one in the books',
-        body: 'Annapoorani Credit Society lends at 11.5% and borrows from the federation at 9.5%. Four of its twelve borrowers fell behind this year. On the dashboard, the realised margin sits well below the theoretical one. Each figure opens the journal lines behind it.',
+        body: 'The Chennai Metropolitan Co-operative Housing Society Ltd No.900 lends at 11.5% and borrows from the federation at 9.5%. Four of its twelve borrowers fell behind this year. On the dashboard, the realised margin sits well below the theoretical one. Each figure opens the journal lines behind it.',
         go: { scenario: 'B', userId: 'usr_secretary', path: '/dashboard' },
       },
       {
@@ -129,7 +129,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
       },
       {
         title: 'What the federation sees',
-        body: 'The apex officer sees the society’s share of late members and whether its remittances are current. Annapoorani’s members are late, but its remittances are not: the society, not the federation, carried the arrears.',
+        body: 'The apex officer sees the society’s share of late members and whether its remittances are current. Metro Society’s members are late, but its remittances are not: the society, not the federation, carried the arrears.',
         go: { userId: 'usr_apex', path: '/apex' },
       },
     ],
@@ -190,7 +190,7 @@ export const WALKTHROUGHS: readonly Walkthrough[] = [
       },
       {
         title: 'Where loans come from',
-        body: 'Applications are taken, appraised and decided, batched, one to twenty at a time, and sent to the federation for a wholesale tranche. Batch ANN/POOL/2026-27/02 is being built: add the approved applications and submit it.',
+        body: 'Applications are taken, appraised and decided, batched, one to twenty at a time, and sent to the federation for a wholesale tranche. Batch MET/POOL/2026-27/02 is being built: add the approved applications and submit it.',
         go: { path: '/pools' },
       },
     ],

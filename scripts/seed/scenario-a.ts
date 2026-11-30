@@ -119,8 +119,8 @@ const OCCUPATIONS: ReadonlyArray<{ name: string; purpose: LoanPurpose }> = [
 
 const FEDERATION: Federation = {
   id: 'fed_1',
-  name: 'Ponni Apex Credit Federation',
-  shortName: 'PACF',
+  name: 'Tamil Nadu Co-operative Housing Federation',
+  shortName: 'TNCHF',
   registeredOffice: 'Tiruchirappalli',
 };
 
@@ -136,14 +136,15 @@ const SOCIETIES: readonly SocietyPlan[] = [
     society: {
       id: 'soc_1',
       federationId: FEDERATION.id,
-      name: 'Annapoorani Credit Society',
-      code: 'ANN',
-      district: 'Madurai',
-      registrationNo: 'TN/MDU/CS/1987/0142',
+      name: 'The Chennai Metropolitan Co-operative Housing Society Ltd No.900',
+      shortName: 'Metro Society',
+      code: 'MET',
+      district: 'Chennai',
+      registrationNo: 'TN/CHN/CS/1987/0142',
       creditLimit: rupees(25_00_000),
       openedOn: '1987-06-12',
     },
-    villages: ['Melur', 'Vadipatti', 'Alanganallur', 'Sholavandan', 'Kallikudi'],
+    villages: ['Tambaram', 'Avadi', 'Ambattur', 'Velachery', 'Porur'],
     memberCount: 30,
     reserves: rupees(2_50_000),
   },
@@ -224,7 +225,7 @@ const POOLS: readonly PoolPlan[] = [
     pool: {
       id: 'pool_01',
       societyId: 'soc_1',
-      reference: 'ANN/POOL/2026-27/01',
+      reference: 'MET/POOL/2026-27/01',
       createdOn: '2026-03-21',
       submittedOn: '2026-03-25',
       status: 'UNDER_APEX_REVIEW',
@@ -267,7 +268,7 @@ const POOLS: readonly PoolPlan[] = [
     pool: {
       id: 'pool_04',
       societyId: 'soc_1',
-      reference: 'ANN/POOL/2026-27/02',
+      reference: 'MET/POOL/2026-27/02',
       createdOn: '2026-10-12',
       status: 'OPEN',
     },
@@ -439,9 +440,9 @@ interface TranchePlan {
 }
 
 const TRANCHES: readonly TranchePlan[] = [
-  { trancheId: 'trn_02', poolId: 'pool_02', sanctionRef: 'PACF/SAN/2025-26/052', sanctionedOn: '2026-01-28', drawnOn: '2026-02-10', firstDueOn: '2026-03-10', disburse: 14 },
-  { trancheId: 'trn_01', poolId: 'pool_01', sanctionRef: 'PACF/SAN/2026-27/014', sanctionedOn: '2026-04-01', drawnOn: '2026-04-15', firstDueOn: '2026-05-15', disburse: 12 },
-  { trancheId: 'trn_03', poolId: 'pool_03', sanctionRef: 'PACF/SAN/2026-27/021', sanctionedOn: '2026-07-06', drawnOn: '2026-07-20', firstDueOn: '2026-08-20', disburse: 12 },
+  { trancheId: 'trn_02', poolId: 'pool_02', sanctionRef: 'TNCHF/SAN/2025-26/052', sanctionedOn: '2026-01-28', drawnOn: '2026-02-10', firstDueOn: '2026-03-10', disburse: 14 },
+  { trancheId: 'trn_01', poolId: 'pool_01', sanctionRef: 'TNCHF/SAN/2026-27/014', sanctionedOn: '2026-04-01', drawnOn: '2026-04-15', firstDueOn: '2026-05-15', disburse: 12 },
+  { trancheId: 'trn_03', poolId: 'pool_03', sanctionRef: 'TNCHF/SAN/2026-27/021', sanctionedOn: '2026-07-06', drawnOn: '2026-07-20', firstDueOn: '2026-08-20', disburse: 12 },
 ];
 
 export const SEED_START: ISODate = '2026-01-01';
@@ -472,7 +473,7 @@ interface Script {
 }
 
 /**
- * B, delinquency, at Annapoorani: Iyyappan Selvaraj and Mahesh Velusamy miss September
+ * B, delinquency, at Metro Society: Iyyappan Selvaraj and Mahesh Velusamy miss September
  * and October; Rekha Krishnan misses four instalments from July; Palanisamy Velusamy
  * misses July and August and catches up in September, penal interest and all.
  * The society remits in full every month regardless, from its reserves.
@@ -499,7 +500,7 @@ const SCRIPTS: Record<ScenarioKey, Script> = {
     withheld: [{ trancheId: 'trn_02', dueOn: '2026-08-10' }],
   },
   /**
-   * C, prepayment and recovery, on B's Annapoorani history: Revathi Selvaraj prepays
+   * C, prepayment and recovery, on B's Metro Society history: Revathi Selvaraj prepays
    * Rs 25,000 in July and keeps her instalment over a shorter tenure; Karuppasamy
    * Kannan forecloses in month four, with no fee; and two of the late members
    * pay part of their arrears, which goes to penal and overdue interest before

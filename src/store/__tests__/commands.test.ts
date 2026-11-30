@@ -27,10 +27,10 @@ describe('numbering', () => {
   const world = seedWorld();
 
   it('continues the society’s own receipt series and the global payment ids', () => {
-    // Annapoorani has 72 receipts in the seed, Grama Valarchi 112, Sakthi Mahalir 36.
+    // Metro Society has 72 receipts in the seed, Grama Valarchi 112, Sakthi Mahalir 36.
     expect(nextPaymentNumbers(world, 'soc_1', 2)).toEqual([
-      { paymentId: 'pay_00221', receiptNo: 'ANN/R/00073' },
-      { paymentId: 'pay_00222', receiptNo: 'ANN/R/00074' },
+      { paymentId: 'pay_00221', receiptNo: 'MET/R/00073' },
+      { paymentId: 'pay_00222', receiptNo: 'MET/R/00074' },
     ]);
     expect(nextPaymentNumbers(world, 'soc_3')[0]!.receiptNo).toBe('SHM/R/00037');
   });
@@ -53,7 +53,7 @@ describe('numbering', () => {
     const events = dueTodayEvents(world15, 'soc_1', 'usr_officer');
     expect(events).toHaveLength(12);
     expect(events.map((e) => (e.type === 'PAYMENT_RECEIVED' ? e.receiptNo : ''))).toEqual(
-      Array.from({ length: 12 }, (_, i) => `ANN/R/000${73 + i}`),
+      Array.from({ length: 12 }, (_, i) => `MET/R/000${73 + i}`),
     );
   });
 });
@@ -86,23 +86,23 @@ describe('origination numbering', () => {
   });
 
   it('numbers each society’s batches afresh each financial year', () => {
-    // Annapoorani has POOL /01 and /02 this year; Sakthi Mahalir /01; Grama Valarchi’s /04 was last year’s.
+    // Metro Society has POOL /01 and /02 this year; Sakthi Mahalir /01; Grama Valarchi’s /04 was last year’s.
     // New ones are batches, numbered on from the pools of the same year.
-    expect(nextPoolReference(world, 'soc_1')).toBe('ANN/BATCH/2026-27/03');
+    expect(nextPoolReference(world, 'soc_1')).toBe('MET/BATCH/2026-27/03');
     expect(nextPoolReference(world, 'soc_2')).toBe('GRM/BATCH/2026-27/03');
     expect(nextPoolReference(world, 'soc_3')).toBe('SHM/BATCH/2026-27/02');
     const april = applyEvent(world, { type: 'CLOCK_ADVANCED', to: '2027-04-01' });
-    expect(nextPoolReference(april, 'soc_1')).toBe('ANN/BATCH/2027-28/01');
+    expect(nextPoolReference(april, 'soc_1')).toBe('MET/BATCH/2027-28/01');
   });
 
   it('numbers sanctions across the federation', () => {
-    expect(nextSanctionRef(world)).toBe('PACF/SAN/2026-27/022');
+    expect(nextSanctionRef(world)).toBe('TNCHF/SAN/2026-27/022');
     const event = sanctionEvent(
       world,
       { poolId: 'pool_05', sanctionedAmount: 100_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '' },
       'usr_apex',
     );
-    expect(event).toMatchObject({ trancheId: 'trn_04', sanctionRef: 'PACF/SAN/2026-27/022', on: '2026-10-29' });
+    expect(event).toMatchObject({ trancheId: 'trn_04', sanctionRef: 'TNCHF/SAN/2026-27/022', on: '2026-10-29' });
   });
 
   it('names a loan after its application, unless that name is taken', () => {
@@ -115,7 +115,7 @@ describe('origination numbering', () => {
     const opened = savePoolEvents(world, { societyId: 'soc_1', applicationIds: ['app_061'] }, 'usr_secretary', false);
     expect(opened.poolId).toBe('pool_06');
     expect(opened.events).toEqual([
-      expect.objectContaining({ type: 'POOL_CREATED', poolId: 'pool_06', reference: 'ANN/BATCH/2026-27/03' }),
+      expect.objectContaining({ type: 'POOL_CREATED', poolId: 'pool_06', reference: 'MET/BATCH/2026-27/03' }),
     ]);
     const ids = [...world.pools.find((p) => p.id === 'pool_04')!.applicationIds, 'app_061', 'app_062'];
     const submitted = savePoolEvents(world, { societyId: 'soc_1', poolId: 'pool_04', applicationIds: ids }, 'usr_secretary', true);

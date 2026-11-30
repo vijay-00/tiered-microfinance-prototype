@@ -5,7 +5,7 @@ import { CrumbSlot } from '@/components/Breadcrumb';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { needsFieldVisit } from '@/domain/machines';
 import { stageOf } from '@/domain/origination';
-import { isFederationBook } from '@/domain/types';
+import { isFederationBook, societyShortName } from '@/domain/types';
 import type { WorldState } from '@/domain/world';
 import { Avatar } from '@/features/apex/glass';
 import { useAppStore } from '@/store/context';
@@ -136,8 +136,8 @@ function GlassSidebar({
   const org =
     // A member of the federation itself belongs to the federation, not a society.
     info.tier === 'apex' || isFederationBook(society)
-      ? { name: federation.name.replace(/ Credit Federation$/, ''), sub: `Credit federation · ${federation.shortName}` }
-      : { name: society?.name.replace(/ Credit Society$/, '') ?? '', sub: `Credit society · ${society?.district ?? ''}` };
+      ? { name: federation.shortName, sub: federation.name }
+      : { name: societyShortName(society) ?? '', sub: `Co-operative society · ${society?.district ?? ''}` };
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'on' : undefined);
   return (
     <aside className={`g-side g-blur ${className ?? ''}`}>
@@ -163,7 +163,7 @@ function GlassSidebar({
         ) : null}
       </div>
       <nav className="g-nav" aria-label="Main">
-        {NAV[info.tier].filter((group) => !group.hidden && (hasBook || !group.federationBook)).map((group, i) => (
+        {NAV[info.tier].filter((group) => !group.hidden && !group.hiddenFor?.includes(user.role) && (hasBook || !group.federationBook)).map((group, i) => (
           <Fragment key={group.label ?? i}>
             {group.label ? <div className="grp">{group.label}</div> : null}
             {group.items.filter((item) => !item.hidden && (!item.membersOnly || user.memberId)).map((item) => {

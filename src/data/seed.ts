@@ -228,6 +228,80 @@ function federationBook(base: WorldBase, openedOn: ISODate): { book: Society; me
 }
 
 /**
+ * Societies elsewhere in Tamil Nadu, for the federation's map: their members
+ * on the register and a credit limit, and nothing else. No one logs in as
+ * them, so they appear on the map and the federation's pages but not in the
+ * demo bar.
+ */
+const MAP_SOCIETIES: ReadonlyArray<{ society: Omit<Society, 'federationId'>; members: ReadonlyArray<Pick<Member, 'name' | 'village' | 'occupation'>> }> = [
+  {
+    society: {
+      id: 'soc_4',
+      name: 'Kovai Co-operative Housing Society Ltd',
+      shortName: 'Kovai Society',
+      code: 'KOV',
+      district: 'Coimbatore',
+      registrationNo: 'TN/CBE/HS/1998/0211',
+      creditLimit: 150_000_000,
+      openedOn: '1998-08-17',
+    },
+    members: [
+      { name: 'Senthil Kumaran', village: 'Pollachi', occupation: 'Textile mill supervisor' },
+      { name: 'Mythili Balaji', village: 'Mettupalayam', occupation: 'Tailor' },
+      { name: 'Arjun Prakash', village: 'Sulur', occupation: 'Lathe operator' },
+      { name: 'Revathi Sundar', village: 'Annur', occupation: 'Coconut trader' },
+    ],
+  },
+  {
+    society: {
+      id: 'soc_5',
+      name: 'Nellai Co-operative Housing Society Ltd',
+      shortName: 'Nellai Society',
+      code: 'NEL',
+      district: 'Tirunelveli',
+      registrationNo: 'TN/TVL/HS/2001/0094',
+      creditLimit: 120_000_000,
+      openedOn: '2001-03-05',
+    },
+    members: [
+      { name: 'Muthu Lakshmi', village: 'Palayamkottai', occupation: 'Beedi roller' },
+      { name: 'Ganesan Pillai', village: 'Ambasamudram', occupation: 'Paddy farmer' },
+      { name: 'Jeyanthi Raja', village: 'Nanguneri', occupation: 'School cook' },
+      { name: 'Paulraj Daniel', village: 'Cheranmahadevi', occupation: 'Bus conductor' },
+    ],
+  },
+];
+/** How many of each seed society's members the map shows. */
+const MAP_MEMBERS = 6;
+
+function mapSocieties(base: WorldBase, except: ID): { societies: Society[]; members: Member[] } {
+  const fromSeed = base.societies.filter((s) => s.id !== except && s.kind !== 'FEDERATION');
+  const seedMembers = fromSeed.flatMap((s) =>
+    base.members
+      .filter((m) => m.societyId === s.id)
+      .slice(0, MAP_MEMBERS)
+      .map((m) => ({ ...m, status: 'ACTIVE' as const })),
+  );
+  const extra = MAP_SOCIETIES.map((x) => ({ ...x.society, federationId: base.federation.id }));
+  const extraMembers: Member[] = MAP_SOCIETIES.flatMap((x, s) =>
+    x.members.map((m, i) => ({
+      id: `mem_${x.society.code.toLowerCase()}_${String(i + 1).padStart(3, '0')}`,
+      societyId: x.society.id,
+      membershipNo: `${x.society.code}-M-${String(101 + i).padStart(4, '0')}`,
+      name: m.name,
+      village: m.village,
+      phone: `+91 9${String(4430 + s * 7).padStart(4, '0')} ${String(31_000 + i * 1_117).padStart(5, '0')}`,
+      joinedOn: x.society.openedOn,
+      shareCapital: 100_000,
+      occupation: m.occupation,
+      internalScore: 640 + i * 23,
+      status: 'ACTIVE' as const,
+    })),
+  );
+  return { societies: [...fromSeed, ...extra], members: [...seedMembers, ...extraMembers] };
+}
+
+/**
  * The demo's world: one society on a clean start. Its first `memberCount`
  * members, every one active with nothing on file, each with a login of their
  * own; its secretary and auditor; the federation and its apex officer. No
@@ -238,7 +312,9 @@ function federationBook(base: WorldBase, openedOn: ISODate): { book: Society; me
  * The member the seed logs in as comes first, under the same login.
  *
  * Beside the society, the federation's own book of direct members, with one
- * member who borrows from the federation itself and funds set aside to lend.
+ * member who borrows from the federation itself and funds set aside to lend;
+ * and, for the federation's map, societies across Tamil Nadu with members on
+ * their registers and nothing else.
  */
 export function cleanStart(
   seed: LoadedSeed,
@@ -285,6 +361,7 @@ export function cleanStart(
     }
   }
   const direct = federationBook(base, opened ?? base.clock);
+  const map = mapSocieties(base, societyId);
   const lastDay = seed.events.reduce<ISODate | undefined>(
     (day, event) => (event.type === 'CLOCK_ADVANCED' ? event.to : day),
     undefined,
@@ -298,9 +375,9 @@ export function cleanStart(
     // is the demo's larger loan, Rs 50,00,000, with a credit limit that lets
     // all five members borrow that much.
     policy: { ...base.policy, fieldVisitRequired: true, maxTicket: 500_000_000 },
-    societies: [{ ...society, creditLimit: 2_500_000_000 }, direct.book],
+    societies: [{ ...society, creditLimit: 2_500_000_000 }, direct.book, ...map.societies],
     users: [...staff, ...memberLogins, direct.login],
-    members: [...members, direct.member],
+    members: [...members, direct.member, ...map.members],
     applications: [],
     pools: [],
   };

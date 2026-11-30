@@ -35,7 +35,7 @@ describe('the monthly cycle, through the screens', () => {
 
     // Remit: from Funding, open the facility and pay the federation in full.
     await user.click(within(sidebar()).getByRole('link', { name: 'Funding' }));
-    await user.click(await screen.findByRole('link', { name: 'PACF/SAN/2026-27/014' }));
+    await user.click(await screen.findByRole('link', { name: 'TNCHF/SAN/2026-27/014' }));
     const next = await screen.findByRole('region', { name: 'Next remittance' });
     expect(within(next).getByText('Next remittance · 15 Nov 2026')).toBeInTheDocument();
     expect(within(next).getByText(/Members have paid in enough to cover it/)).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('the payment drawer', () => {
 
     await user.click(within(drawer).getByRole('button', { name: 'Amount due' }));
     await user.click(within(drawer).getByRole('button', { name: /^Record ₹/ }));
-    expect(await within(drawer).findByText('Receipt ANN/R/00073 recorded')).toBeInTheDocument();
+    expect(await within(drawer).findByText('Receipt MET/R/00073 recorded')).toBeInTheDocument();
     expect(within(drawer).getByText(/^Posted to the ledger as je_/)).toBeInTheDocument();
   });
 });
@@ -111,7 +111,7 @@ describe('loan detail', () => {
     const { user } = renderApp('/loans/loan_001');
     expect(await screen.findByRole('heading', { name: 'Schedule' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Schedule for loan loan_001' })).toBeInTheDocument();
-    const summary = screen.getByText('ANN/R/00061');
+    const summary = screen.getByText('MET/R/00061');
     await user.click(summary);
     const payment = summary.closest('details')!;
     expect(payment).toHaveAttribute('open');

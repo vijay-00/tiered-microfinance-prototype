@@ -13,11 +13,11 @@ export interface VisitLocation {
 
 /** Towns near each society, for the stand-in. */
 const PLACES: Record<string, [number, number]> = {
-  Melur: [10.0322, 78.3386],
-  Vadipatti: [10.084, 77.9616],
-  Alanganallur: [10.0469, 78.0903],
-  Sholavandan: [10.0235, 77.9622],
-  Kallikudi: [9.8098, 77.9668],
+  Tambaram: [12.9249, 80.1],
+  Avadi: [13.1067, 80.097],
+  Ambattur: [13.1143, 80.1548],
+  Velachery: [12.9815, 80.218],
+  Porur: [13.0382, 80.1565],
   Budalur: [10.7868, 78.9866],
   Orathanadu: [10.6274, 79.2517],
   Papanasam: [10.9247, 79.2694],
@@ -29,7 +29,13 @@ const PLACES: Record<string, [number, number]> = {
   Oddanchatram: [10.4886, 77.7522],
   Batlagundu: [10.1647, 77.7555],
   Srirangam: [10.8622, 78.6936],
+  Tiruchirappalli: [10.7905, 78.7047],
 };
+
+/** Where a village or town is, if the demo knows it: latitude and longitude. */
+export function placeOf(village: string): [number, number] | undefined {
+  return PLACES[village];
+}
 
 /** The same village always lands on the same spot. */
 export function demoLocation(village: string): VisitLocation {

@@ -175,7 +175,15 @@ describe('the demo’s clean start', () => {
   it("opens on today with one society and the federation's own book, two society members and one federation member to log in as", () => {
     expect(store.getState().demo).toBe(true);
     expect(world().clock).toBe('2026-10-30');
-    expect(world().societies.map((s) => s.name)).toEqual(['Annapoorani Credit Society', 'Ponni Apex Credit Federation (direct members)']);
+    expect(world().societies.map((s) => s.name)).toEqual([
+      'The Chennai Metropolitan Co-operative Housing Society Ltd No.900',
+      'Tamil Nadu Co-operative Housing Federation (direct members)',
+      // On the federation's map only: no one logs in as them.
+      'Grama Valarchi Credit Society',
+      'Sakthi Mahalir Credit Society',
+      'Kovai Co-operative Housing Society Ltd',
+      'Nellai Co-operative Housing Society Ltd',
+    ]);
     const roles = world().users.map((u) => u.role);
     const memberLogins = world().users.filter((u) => u.role === 'MEMBER');
     expect(memberLogins.map((u) => u.societyId)).toEqual(['soc_1', 'soc_1', 'soc_fed']);
@@ -221,10 +229,10 @@ describe('the demo member’s first loan', () => {
       store.getState().dispatchMany([
         { type: 'APPLICATION_APPRAISED', on, applicationId: 'app_900', monthlyIncome: 30_000_000, existingObligations: 0, recommendedAmount: 50_000_000, notes: '', recordedBy: 'usr_secretary' },
         { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: 50_000_000, tenureMonths: 24, recordedBy: 'usr_secretary' },
-        { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/POOL/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+        { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/POOL/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
         { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
         { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy: 'usr_apex' },
-        { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: 50_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
+        { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: 50_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
         { type: 'TRANCHE_DRAWN', on, trancheId: 'trn_90', amount: 50_000_000, recordedBy: 'usr_secretary' },
         { type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', trancheId: 'trn_90', firstDueOn: '2026-12-01', recordedBy: 'usr_secretary' },
       ]),
@@ -249,7 +257,7 @@ describe('the demo member’s first loan', () => {
     expect(
       store.getState().dispatch({
         type: 'PAYMENT_RECEIVED', on: '2026-12-01', paymentId: 'pay_900', loanId: 'loan_900', amount: position.totalDueNow,
-        mode: 'CASH', receiptNo: 'ANN/R/90001', source: 'CASH', electPrepayment: false, recordedBy: 'usr_secretary',
+        mode: 'CASH', receiptNo: 'MET/R/90001', source: 'CASH', electPrepayment: false, recordedBy: 'usr_secretary',
       }),
     ).toEqual({ ok: true });
     const due = remittanceDueFor(store.getState().world, 'trn_90', '2026-12-01');

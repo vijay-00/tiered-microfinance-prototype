@@ -1,9 +1,10 @@
 import { compareISO, financialYearStart } from './dates';
-import { federationHome } from './federation';
+import { directLending, federationHome } from './federation';
 import { needsFieldVisit } from './machines';
 import { formatPaise, sum } from './money';
 import { ageingReport, collectionDues, type AgeingKey } from './reporting';
 import type { ApplicationStatus, ID, ISODate, LoanPurpose } from './types';
+import { societyShortName } from './types';
 import { isFederationBook } from './types';
 import { positionOf, type WorldState } from './world';
 
@@ -16,8 +17,27 @@ import { positionOf, type WorldState } from './world';
 export type DrillQuery =
   /** Money paid out to members and collected from them, network-wide, in a span. */
   | { readonly kind: 'FLOW'; readonly from: ISODate; readonly to: ISODate; readonly label: string }
-  /** What came back up to the federation in a span: remittances and its own members' payments. */
-  | { readonly kind: 'CAME_BACK'; readonly from: ISODate; readonly to: ISODate; readonly label: string }
+  /**
+   * What came back up to the federation in a span: remittances and its own
+   * members' payments; in all, or only the principal or the interest in them,
+   * and from both or only one route.
+   */
+  | {
+      readonly kind: 'CAME_BACK';
+      readonly from: ISODate;
+      readonly to: ISODate;
+      readonly label: string;
+      readonly part?: 'PRINCIPAL' | 'INTEREST';
+      readonly via?: 'SOCIETY' | 'FEDERATION';
+    }
+  /** Loans paid out to members in a span, network-wide. */
+  | { readonly kind: 'PAID_OUT'; readonly from: ISODate; readonly to: ISODate; readonly label: string }
+  /** Every running loan, and what its member still owes. */
+  | { readonly kind: 'OWED'; readonly label: string; readonly minDaysLate?: number }
+  /** Each society's credit limit, and how much of it is sanctioned. */
+  | { readonly kind: 'LIMITS' }
+  /** The funds the federation set aside to lend to its own members. */
+  | { readonly kind: 'FUNDS' }
   /** One society's interest in from members and out to the federation, in a span. */
   | { readonly kind: 'INTEREST'; readonly societyId: ID; readonly from: ISODate; readonly to: ISODate; readonly label: string }
   /** Instalments that fell due in a span, and what was paid against them. */
@@ -69,15 +89,13 @@ const STATUS: Partial<Record<ApplicationStatus, string>> = {
   DISBURSED: 'Paid out',
 };
 
-const within = (d: ISODate | undefined, from: ISODate, to: ISODate) => !!d && compareISO(d, from) >= 0 && compareISO(d, to) <= 0;
-const shortName = (name: string) => name.replace(/ Credit Society$/, '');
-
+const within = (d: ISODate | undefined, from: ISODate, to: ISODate) => !!d && compareISO(d, from) >= 0 && compareISO(d, to) <= 0;
 export function drill(state: WorldState, q: DrillQuery): Drill {
   const member = (id: ID) => state.members.find((m) => m.id === id);
   const society = (id: ID) => state.societies.find((s) => s.id === id);
   const lenderOf = (societyId: ID) => {
     const s = society(societyId);
-    return isFederationBook(s) ? 'The federation' : shortName(s?.name ?? societyId);
+    return isFederationBook(s) ? 'The federation' : (societyShortName(s) ?? societyId);
   };
   const purposeOf = (applicationId: ID) => state.applications.find((a) => a.id === applicationId)?.purpose;
   const loans = Object.values(state.loans);
@@ -137,42 +155,133 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
       };
     }
     case 'CAME_BACK': {
+      // The part asked for: principal, interest, or all of it.
+      const ofRemittance = (r: { interestPaid: number; principalPaid: number }) =>
+        q.part === 'PRINCIPAL' ? r.principalPaid : q.part === 'INTEREST' ? r.interestPaid : r.interestPaid + r.principalPaid;
+      const principalOf = (a: { overduePrincipal: number; currentPrincipal: number; prepaidPrincipal: number }) => a.overduePrincipal + a.currentPrincipal + a.prepaidPrincipal;
+      const interestOf = (a: { overdueInterest: number; currentInterest: number }) => a.overdueInterest + a.currentInterest;
+      const ofReceipt = (r: (typeof loans)[number]['receipts'][number]) =>
+        q.part === 'PRINCIPAL' ? principalOf(r.allocation) : q.part === 'INTEREST' ? interestOf(r.allocation) : r.amount;
       const remitted = Object.values(state.tranches).flatMap((t) =>
-        t.remittances.filter((r) => within(r.paidOn, q.from, q.to) && r.interestPaid + r.principalPaid > 0).map((r) => ({ t, r })),
+        t.remittances.filter((r) => within(r.paidOn, q.from, q.to) && ofRemittance(r) > 0).map((r) => ({ t, r })),
       );
       const book = state.societies.find((s) => isFederationBook(s));
-      const direct = loans.filter((l) => l.loan.societyId === book?.id).flatMap((l) => l.receipts.filter((r) => within(r.receivedOn, q.from, q.to)).map((r) => ({ l, r })));
-      const fromSocieties = sum(remitted.map((x) => x.r.interestPaid + x.r.principalPaid));
-      const fromDirect = sum(direct.map((x) => x.r.amount));
+      const direct = loans
+        .filter((l) => l.loan.societyId === book?.id)
+        .flatMap((l) => l.receipts.filter((r) => within(r.receivedOn, q.from, q.to) && ofReceipt(r) > 0).map((r) => ({ l, r })));
+      const fromSocieties = sum(remitted.map((x) => ofRemittance(x.r)));
+      const fromDirect = sum(direct.map((x) => ofReceipt(x.r)));
+      const what = q.part === 'PRINCIPAL' ? 'Principal' : q.part === 'INTEREST' ? 'Interest' : 'Money';
+      const societies: DrillSection = {
+        title: 'Through society: remittances',
+        columns: [{ label: 'Date' }, { label: 'Society' }, { label: 'Interest', right: true }, { label: 'Principal', right: true }, { label: 'Total', right: true }],
+        rows: remitted
+          .sort((a, b) => compareISO(a.r.paidOn!, b.r.paidOn!))
+          .map(({ t, r }) => ({
+            cells: [r.paidOn!, (societyShortName(society(t.tranche.societyId)) ?? ''), formatPaise(r.interestPaid), formatPaise(r.principalPaid), formatPaise(r.interestPaid + r.principalPaid)],
+            href: `/tranches/${t.tranche.id}`,
+          })),
+        empty: 'No society repaid in this time.',
+      };
+      const members: DrillSection = {
+        title: 'Through federation: its own members',
+        columns: [{ label: 'Date' }, { label: 'Member' }, { label: 'How' }, { label: 'Interest', right: true }, { label: 'Principal', right: true }, { label: 'Paid', right: true }],
+        rows: direct
+          .sort((a, b) => compareISO(a.r.receivedOn, b.r.receivedOn))
+          .map(({ l, r }) => ({
+            cells: [r.receivedOn, member(l.loan.memberId)?.name ?? '', r.mode === 'UPI' ? 'UPI' : 'Cash', formatPaise(interestOf(r.allocation)), formatPaise(principalOf(r.allocation)), formatPaise(r.amount)],
+            href: `/loans/${l.loan.id}`,
+          })),
+        empty: 'No federation member paid in this time.',
+      };
       return {
         title: q.label,
-        sub: 'Money that came back up to the federation',
+        sub: `${what} that came back up to the federation`,
         figures: [
           { label: 'Through society', value: formatPaise(fromSocieties) },
           { label: 'Through federation', value: formatPaise(fromDirect) },
           { label: 'In all', value: formatPaise(fromSocieties + fromDirect) },
         ],
+        sections: q.via === 'SOCIETY' ? [societies] : q.via === 'FEDERATION' ? [members] : [societies, members],
+      };
+    }
+    case 'PAID_OUT': {
+      const out = loans.filter((l) => within(l.loan.disbursedOn, q.from, q.to)).sort((a, b) => compareISO(a.loan.disbursedOn, b.loan.disbursedOn));
+      return {
+        title: q.label,
+        sub: 'Loans paid out to members, by their society or by the federation',
+        figures: [
+          { label: 'Paid out', value: formatPaise(sum(out.map((l) => l.loan.principal))) },
+          { label: 'Loans', value: String(out.length) },
+          { label: 'Members', value: String(new Set(out.map((l) => l.loan.memberId)).size) },
+        ],
         sections: [
           {
-            title: 'Through society: remittances',
-            columns: [{ label: 'Date' }, { label: 'Society' }, { label: 'Interest', right: true }, { label: 'Principal', right: true }, { label: 'Total', right: true }],
-            rows: remitted
-              .sort((a, b) => compareISO(a.r.paidOn!, b.r.paidOn!))
-              .map(({ t, r }) => ({
-                cells: [r.paidOn!, shortName(society(t.tranche.societyId)?.name ?? ''), formatPaise(r.interestPaid), formatPaise(r.principalPaid), formatPaise(r.interestPaid + r.principalPaid)],
-                href: `/tranches/${t.tranche.id}`,
-              })),
-            empty: 'No society repaid in this time.',
-          },
-          {
-            title: 'Through federation: its own members',
-            columns: [{ label: 'Date' }, { label: 'Member' }, { label: 'How' }, { label: 'Amount', right: true }],
-            rows: direct
-              .sort((a, b) => compareISO(a.r.receivedOn, b.r.receivedOn))
-              .map(({ l, r }) => ({ cells: [r.receivedOn, member(l.loan.memberId)?.name ?? '', r.mode === 'UPI' ? 'UPI' : 'Cash', formatPaise(r.amount)], href: `/loans/${l.loan.id}` })),
-            empty: 'No federation member paid in this time.',
+            title: 'Loans paid out',
+            columns: [{ label: 'Date' }, { label: 'Member' }, { label: 'Lent by' }, { label: 'Loan type' }, { label: 'Amount', right: true }],
+            rows: out.map((l) => ({
+              cells: [l.loan.disbursedOn, member(l.loan.memberId)?.name ?? '', lenderOf(l.loan.societyId), kindLabel(purposeOf(l.loan.applicationId)), formatPaise(l.loan.principal)],
+              href: `/loans/${l.loan.id}`,
+            })),
+            empty: 'Nothing was paid out in this time.',
           },
         ],
+      };
+    }
+    case 'OWED': {
+      const picked = active.filter((l) => q.minDaysLate === undefined || positionOf(state, l.loan.id).daysPastDue >= q.minDaysLate);
+      const owed = sum(picked.map((l) => positionOf(state, l.loan.id).principalOutstanding));
+      const all = sum(active.map((l) => positionOf(state, l.loan.id).principalOutstanding));
+      return {
+        title: q.label,
+        sub: q.minDaysLate === undefined ? 'Every running loan, and the principal its member still owes' : `Loans more than ${q.minDaysLate - 1} days late, against all principal owed`,
+        figures: [
+          { label: 'Owed', value: formatPaise(owed) },
+          { label: 'Loans', value: String(picked.length) },
+          { label: 'Members', value: String(new Set(picked.map((l) => l.loan.memberId)).size) },
+          ...(q.minDaysLate === undefined ? [] : [{ label: 'Of all owed', value: all > 0 ? `${((owed / all) * 100).toFixed(1)}%` : '0.0%' }]),
+        ],
+        sections: [loanSection('Loans', picked, kindLabel)],
+      };
+    }
+    case 'LIMITS': {
+      const rows = federationHome(state).societies;
+      const limit = sum(rows.map((r) => r.society.creditLimit));
+      const sanctioned = sum(rows.map((r) => r.sanctioned));
+      const pct = (n: number, d: number) => (d > 0 ? `${((n / d) * 100).toFixed(1)}%` : '0.0%');
+      return {
+        title: 'Credit limits',
+        sub: 'What each society may borrow from the federation, and how much is sanctioned',
+        figures: [
+          { label: 'Credit limit', value: formatPaise(limit) },
+          { label: 'Sanctioned', value: formatPaise(sanctioned) },
+          { label: 'Limit used', value: pct(sanctioned, limit) },
+        ],
+        sections: [
+          {
+            title: 'Societies',
+            columns: [{ label: 'Society' }, { label: 'Credit limit', right: true }, { label: 'Sanctioned', right: true }, { label: 'Used', right: true }, { label: 'Headroom', right: true }],
+            rows: rows.map((r) => ({
+              cells: [societyShortName(r.society), formatPaise(r.society.creditLimit), formatPaise(r.sanctioned), pct(r.sanctioned, r.society.creditLimit), formatPaise(r.headroom)],
+              href: `/apex/societies/${r.society.id}`,
+            })),
+            empty: 'No member society yet.',
+          },
+        ],
+      };
+    }
+    case 'FUNDS': {
+      const funds = directLending(state);
+      const picked = active.filter((l) => l.loan.societyId === funds?.book.id);
+      return {
+        title: 'Funds for direct lending',
+        sub: 'What the federation set aside to lend to its own members, what is lent, and what is still free',
+        figures: [
+          { label: 'Set aside', value: formatPaise((funds?.available ?? 0) + (funds?.outstanding ?? 0)) },
+          { label: 'Lent and owed', value: formatPaise(funds?.outstanding ?? 0) },
+          { label: 'Still free', value: formatPaise(funds?.available ?? 0) },
+        ],
+        sections: [loanSection('Lent from these funds', picked, kindLabel)],
       };
     }
     case 'INTEREST': {
@@ -233,7 +342,7 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
             columns: [{ label: 'Due on' }, { label: 'Member' }, { label: 'Lent by' }, { label: 'Due', right: true }, { label: 'Paid', right: true }],
             rows: dues
               .sort((a, b) => compareISO(a.d.dueOn, b.d.dueOn))
-              .map(({ d, s }) => ({ cells: [d.dueOn, d.memberName, isFederationBook(s) ? 'The federation' : shortName(s.name), formatPaise(d.instalment), formatPaise(d.paid)], href: `/loans/${d.loanId}` })),
+              .map(({ d, s }) => ({ cells: [d.dueOn, d.memberName, isFederationBook(s) ? 'The federation' : societyShortName(s), formatPaise(d.instalment), formatPaise(d.paid)], href: `/loans/${d.loanId}` })),
             empty: 'Nothing fell due in this time.',
           },
         ],
@@ -274,7 +383,7 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
       });
       return {
         title: q.label,
-        sub: q.societyId ? `${shortName(society(q.societyId)?.name ?? '')}'s loans, by days past due` : 'Loans across the network, by days past due',
+        sub: q.societyId ? `${(societyShortName(society(q.societyId)) ?? '')}'s loans, by days past due` : 'Loans across the network, by days past due',
         figures: [
           { label: 'Loans', value: String(picked.length) },
           { label: 'Owed', value: formatPaise(sum(picked.map((l) => positionOf(state, l.loan.id).principalOutstanding))) },
@@ -287,7 +396,7 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
       const rows = [...(bucket?.loans ?? [])].sort((a, b) => b.outstanding - a.outstanding);
       return {
         title: q.label,
-        sub: `${shortName(society(q.societyId)?.name ?? '')}'s loans in this group`,
+        sub: `${(societyShortName(society(q.societyId)) ?? '')}'s loans in this group`,
         figures: [
           { label: 'Loans', value: String(rows.length) },
           { label: 'Owed', value: formatPaise(sum(rows.map((r) => r.outstanding))) },
@@ -350,7 +459,7 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
           {
             title: 'Tranches',
             columns: [{ label: 'Sanction' }, { label: 'Society' }, { label: 'Sanctioned', right: true }, { label: 'Not drawn', right: true }],
-            rows: open.map(({ t, undrawn }) => ({ cells: [t.tranche.sanctionRef, shortName(society(t.tranche.societyId)?.name ?? ''), formatPaise(t.tranche.sanctionedAmount), formatPaise(undrawn)], href: `/tranches/${t.tranche.id}` })),
+            rows: open.map(({ t, undrawn }) => ({ cells: [t.tranche.sanctionRef, (societyShortName(society(t.tranche.societyId)) ?? ''), formatPaise(t.tranche.sanctionedAmount), formatPaise(undrawn)], href: `/tranches/${t.tranche.id}` })),
             empty: 'Every sanction has been drawn.',
           },
         ],
@@ -369,7 +478,7 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
           {
             title: 'Societies',
             columns: [{ label: 'Society' }, { label: 'Members borrowing', right: true }, { label: 'Drawn', right: true }, { label: 'Owes', right: true }],
-            rows: rows.map((r) => ({ cells: [shortName(r.society.name), String(r.borrowing), formatPaise(r.drawn), formatPaise(r.outstanding)], href: '/apex/societies' })),
+            rows: rows.map((r) => ({ cells: [societyShortName(r.society), String(r.borrowing), formatPaise(r.drawn), formatPaise(r.outstanding)], href: '/apex/societies' })),
             empty: 'No society owes the federation anything.',
           },
         ],

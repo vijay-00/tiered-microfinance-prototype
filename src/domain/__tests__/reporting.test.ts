@@ -155,7 +155,7 @@ describe('periods', () => {
 });
 
 describe('ageing, collections and margin, as members fall behind', () => {
-  // Scenario A's pool at Annapoorani: twelve loans, first instalments on 15 May 2026.
+  // Scenario A's pool at Metro Society: twelve loans, first instalments on 15 May 2026.
   function lateMay() {
     const sim = setUpPool({ checkEveryStep: false });
     sim.advanceTo('2026-05-15');

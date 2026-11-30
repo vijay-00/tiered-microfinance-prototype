@@ -1,3 +1,4 @@
+import { regionMap, worldIn, type Area, type RegionMap } from '@/lib/tnmap';
 import {
   apexSocieties,
   apexSocietyDetail,
@@ -183,21 +184,24 @@ export interface Repositories {
     getCollections(societyId: ID): Promise<CollectionMonth[]>;
     getCollectionDues(societyId: ID, range: { from: ISODate; to: ISODate }): Promise<CollectionDue[]>;
     getPools(societyId: ID): Promise<PoolPerformance[]>;
-    /** What lies behind one bar, slice or point of a dashboard chart. */
-    getDrill(query: DrillQuery): Promise<Drill>;
+    /** What lies behind one bar, slice or point of a dashboard chart; within an area of the map, when one is picked. */
+    getDrill(query: DrillQuery, area?: Area): Promise<Drill>;
   };
   apex: {
     getExposure(): Promise<ExposureRow[]>;
     getOverview(): Promise<ApexOverview>;
-    getHome(): Promise<FederationHome>;
+    /** The federation's position; within an area of the map, when one is picked. */
+    getHome(area?: Area): Promise<FederationHome>;
     getDesk(): Promise<FundingDesk>;
     getSocietyDetail(societyId: ID): Promise<FederationSocietyDetail>;
     getTrends(): Promise<FederationTrends>;
-    /** The whole network this year, for the federation's owners. */
-    getAnalytics(): Promise<NetworkAnalytics>;
-    /** The whole network's latest happenings, and the batches societies sent up. */
-    getActivity(): Promise<Activity[]>;
-    getBatches(): Promise<BatchRow[]>;
+    /** The whole network this year, or an area of it, for the federation's owners. */
+    getAnalytics(area?: Area): Promise<NetworkAnalytics>;
+    /** The network's latest happenings, and the batches societies sent up; within an area, when one is picked. */
+    getActivity(area?: Area): Promise<Activity[]>;
+    getBatches(area?: Area): Promise<BatchRow[]>;
+    /** Every society and the federation's own members on the Tamil Nadu map. */
+    getMap(): Promise<RegionMap>;
     getRequests(): Promise<FundingRequest[]>;
     getReview(poolId: ID): Promise<PoolReview>;
     beginReview(poolId: ID): Promise<CommandResult>;
@@ -320,18 +324,19 @@ export function createRepositories(store: AppStore, latency: Latency = DEFAULT_L
       getCollections: (societyId) => respond(() => collectionEfficiency(world(), societyId)),
       getCollectionDues: (societyId, range) => respond(() => collectionDues(world(), societyId, range)),
       getPools: (societyId) => respond(() => poolPerformance(world(), societyId)),
-      getDrill: (query) => respond(() => drill(world(), query)),
+      getDrill: (query, area) => respond(() => drill(worldIn(world(), area), query)),
     },
     apex: {
       getExposure: () => respond(() => apexExposure(world())),
       getOverview: () => respond(() => apexOverview(world())),
-      getHome: () => respond(() => federationHome(world())),
+      getHome: (area) => respond(() => federationHome(worldIn(world(), area))),
       getDesk: () => respond(() => fundingDesk(world())),
       getSocietyDetail: (societyId) => respond(() => federationSocietyDetail(world(), societyId)),
       getTrends: () => respond(() => federationTrends(world())),
-      getAnalytics: () => respond(() => networkAnalytics(world())),
-      getActivity: () => respond(() => recentActivity(world())),
-      getBatches: () => respond(() => recentBatches(world())),
+      getAnalytics: (area) => respond(() => networkAnalytics(worldIn(world(), area))),
+      getActivity: (area) => respond(() => recentActivity(worldIn(world(), area))),
+      getBatches: (area) => respond(() => recentBatches(worldIn(world(), area))),
+      getMap: () => respond(() => regionMap(world())),
       getRequests: () => respond(() => fundingRequests(world())),
       getReview: (poolId) => respond(() => poolReview(world(), poolId)),
       beginReview: (poolId) =>

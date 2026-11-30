@@ -50,7 +50,7 @@ describe('the demo, every rung of the ladder', () => {
     await viewAs(user, 'Member');
     act(() => store.getState().switchUser('usr_member_fed'));
     await user.click(within(sidebar()).getByRole('link', { name: 'Apply for a loan' }));
-    expect(await screen.findByLabelText('Lender: Ponni Apex Credit Federation')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Lender: Tamil Nadu Co-operative Housing Federation')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^The federation/ })).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('Loan type')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Construction Loan · 11.5% a year', 'Mortgage Loan · 11.5% a year']);
     await user.selectOptions(screen.getByLabelText('Loan type'), 'MORTGAGE');
@@ -144,7 +144,7 @@ describe('the demo, every rung of the ladder', () => {
     const pay = await screen.findByRole('dialog', { name: 'Make a payment' });
     await user.click(within(pay).getByRole('button', { name: 'Continue' }));
     const upi = await screen.findByRole('dialog', { name: 'Pay by UPI' });
-    expect(upi).toHaveTextContent('Ponni Apex Credit Federation');
+    expect(upi).toHaveTextContent('Tamil Nadu Co-operative Housing Federation');
     await user.click(within(upi).getByRole('button', { name: /^Pay ₹/ }));
     const done = await screen.findByRole('dialog', { name: 'Payment successful' });
     expect(done).toHaveTextContent('UPI reference');
@@ -167,7 +167,7 @@ describe('the demo, every rung of the ladder', () => {
 
   it('offers the society member no way to apply to the federation', async () => {
     const { user, store } = renderApp('/me/apply', (s) => s.getState().switchUser('usr_member'), DEMO);
-    expect(await screen.findByLabelText('Lender: Annapoorani Credit Society')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Lender: The Chennai Metropolitan Co-operative Housing Society Ltd No.900')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^The federation/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use sample files' }));
     await user.type(screen.getByLabelText('How much do you need? (₹)'), '40000');
@@ -252,10 +252,10 @@ describe('the ladder’s rules, in the reducer', () => {
       visit(on, 'usr_officer'),
       { type: 'APPLICATION_APPRAISED', on, applicationId: 'app_900', monthlyIncome: 800_000_000, existingObligations: 0, recommendedAmount: MAX, notes: '', recordedBy: 'usr_secretary' },
       { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: MAX, tenureMonths: 24, recordedBy: 'usr_secretary' },
-      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy: 'usr_apex' },
-      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: MAX, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
+      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: MAX, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
       { type: 'TRANCHE_DRAWN', on, trancheId: 'trn_90', amount: MAX, recordedBy: 'usr_secretary' },
       { type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', trancheId: 'trn_90', firstDueOn: '2027-01-01', recordedBy: 'usr_secretary' },
     ];
@@ -322,10 +322,10 @@ describe('the ladder’s rules, in the reducer', () => {
       visit(on, 'usr_officer'),
       appraise(on, 'usr_secretary'),
       { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: 4_000_000, tenureMonths: 24, recordedBy: 'usr_secretary' },
-      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy: 'usr_apex' },
-      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
+      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
       { type: 'TRANCHE_DRAWN', on, trancheId: 'trn_90', amount: 4_000_000, recordedBy: 'usr_secretary' },
       { type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', trancheId: 'trn_90', firstDueOn: remittancePreviewDate(on), recordedBy: 'usr_secretary' },
     ]);
@@ -384,10 +384,10 @@ describe('the ladder’s rules, in the reducer', () => {
       visit(on, 'usr_officer'),
       appraise(on, 'usr_secretary'),
       { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: amount, tenureMonths: 180, recordedBy: 'usr_secretary' },
-      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy: 'usr_apex' },
-      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: amount, wholesaleRateBps: 950, tenureMonths: 180, remarks: '', recordedBy: 'usr_apex' },
+      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: amount, wholesaleRateBps: 950, tenureMonths: 180, remarks: '', recordedBy: 'usr_apex' },
       { type: 'TRANCHE_DRAWN', on, trancheId: 'trn_90', amount, recordedBy: 'usr_secretary' },
       { type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', trancheId: 'trn_90', firstDueOn: remittancePreviewDate(on), recordedBy: 'usr_secretary' },
     ];
@@ -415,10 +415,10 @@ describe('the ladder’s rules, in the reducer', () => {
       visit(on, 'usr_officer'),
       appraise(on, 'usr_secretary'),
       { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: 4_000_000, tenureMonths: 24, recordedBy: 'usr_secretary' },
-      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy: 'usr_apex' },
-      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
+      { type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex' },
       { type: 'TRANCHE_DRAWN', on, trancheId: 'trn_90', amount: 4_000_000, recordedBy: 'usr_secretary' },
       { type: 'LOAN_DISBURSED', on, loanId: 'loan_900', applicationId: 'app_900', trancheId: 'trn_90', firstDueOn: remittancePreviewDate(on), recordedBy: 'usr_secretary' },
     ];
@@ -443,14 +443,14 @@ describe('the ladder’s rules, in the reducer', () => {
       visit(on, 'usr_officer'),
       appraise(on, 'usr_secretary'),
       { type: 'APPLICATION_DECIDED', on, applicationId: 'app_900', outcome: 'APPROVED', sanctionedAmount: 4_000_000, tenureMonths: 24, recordedBy: 'usr_secretary' },
-      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'ANN/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
+      { type: 'POOL_CREATED', on, poolId: 'pool_90', reference: 'MET/BATCH/TEST/01', applicationIds: ['app_900'], recordedBy: 'usr_secretary' },
       { type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'SUBMITTED', recordedBy: 'usr_secretary' },
     ] as WorldEvent[]).reduce(applyEvent, world);
     const review = (recordedBy: string): WorldEvent => ({ type: 'POOL_STATUS_CHANGED', on, poolId: 'pool_90', to: 'UNDER_APEX_REVIEW', recordedBy });
     expect(() => applyEvent(ready, review('usr_gm'))).toThrow(/cannot review a batch/);
     expect(() => applyEvent(ready, review('usr_registrar'))).toThrow(WorldError);
     const reviewing = applyEvent(ready, review('usr_apex'));
-    const sanction = (recordedBy: string): WorldEvent => ({ type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'PACF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy });
+    const sanction = (recordedBy: string): WorldEvent => ({ type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: 'pool_90', sanctionRef: 'TNCHF/SAN/TEST/01', sanctionedAmount: 4_000_000, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy });
     expect(() => applyEvent(reviewing, sanction('usr_gm'))).toThrow(/cannot review a batch/);
     expect(applyEvent(reviewing, sanction('usr_apex')).tranches.trn_90).toBeDefined();
     // Nobody at the federation gets a pop-up for what they just did.

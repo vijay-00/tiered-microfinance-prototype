@@ -29,7 +29,7 @@ describe('the app shell', () => {
     const indicator = within(demoBar()).getByRole('button', { name: 'Invariants: 36 of 36 passing' });
     await user.click(indicator);
     const panel = await screen.findByRole('dialog');
-    for (const name of ['Annapoorani Credit Society', 'Grama Valarchi Credit Society', 'Sakthi Mahalir Credit Society']) {
+    for (const name of ['The Chennai Metropolitan Co-operative Housing Society Ltd No.900', 'Grama Valarchi Credit Society', 'Sakthi Mahalir Credit Society']) {
       const section = within(panel).getByRole('region', { name });
       expect(within(section).getByText('All passing')).toBeInTheDocument();
       expect(within(section).getAllByRole('listitem')).toHaveLength(12);
@@ -45,7 +45,7 @@ describe('the app shell', () => {
     await user.click(within(demoBar()).getByRole('button', { name: 'Next due date' }));
     expect(store.getState().world.clock).toBe('2026-11-10');
 
-    // A month on, Annapoorani's 15 November instalments are 25 days late.
+    // A month on, Metro Society's 15 November instalments are 25 days late.
     await user.click(within(demoBar()).getByRole('button', { name: '+1 month' }));
     expect(within(demoBar()).getByText(/10 Dec 2026/)).toBeInTheDocument();
     expect(await screen.findByText('12 loans')).toBeInTheDocument();
@@ -80,6 +80,8 @@ describe('the app shell', () => {
     const { user } = renderApp('/dashboard');
     await user.selectOptions(within(demoBar()).getByRole('combobox'), 'General Manager');
     expect(await within(sidebar().parentElement!).findByText('Read only')).toBeInTheDocument();
+    // For now the owners see the dashboard alone.
+    expect(within(sidebar()).getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Dashboard']);
   });
 
   it('sends a role away from another tier’s screens', async () => {

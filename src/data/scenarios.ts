@@ -26,7 +26,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'B',
     name: 'Delinquency',
-    summary: 'Four Annapoorani members fall behind and the society remits from reserves.',
+    summary: 'Four Metro Society members fall behind and the society remits from reserves.',
     load: () => loadSeed('B'),
   },
   {
@@ -44,7 +44,7 @@ export const CLEAN_START_SCENARIOS: readonly Scenario[] = [
   {
     id: 'A',
     name: 'Fresh start',
-    summary: 'Two members and no loans yet: one borrows from Annapoorani society, one from the federation directly. Every application, batch and loan is one you make.',
+    summary: 'Two members and no loans yet: one borrows from Metro Society society, one from the federation directly. Every application, batch and loan is one you make.',
     load: () => loadSeed('A'),
   },
 ];

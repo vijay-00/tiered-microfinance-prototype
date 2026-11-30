@@ -46,7 +46,7 @@ describe('a new member joins', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/me'));
     await closePopups(user);
 
-    await askToJoin(user, 'Murugan Arumugam', '98421 36570', /^Annapoorani/);
+    await askToJoin(user, 'Murugan Arumugam', '98421 36570', /^Metro Society/);
     const waiting = await screen.findByRole('region', { name: 'Your request to join' });
     expect(waiting).toHaveTextContent('Waiting for approval');
     expect(waiting).toHaveTextContent('The Society Secretary checks who you are and approves');
@@ -54,7 +54,7 @@ describe('a new member joins', () => {
     // Not a member yet: no way to apply.
     expect(within(sidebar()).queryByRole('link', { name: 'Apply for a loan' })).not.toBeInTheDocument();
     await user.click(within(demoBar()).getByRole('button', { name: /^Member: Murugan Arumugam/ }));
-    expect(await screen.findByRole('menuitem', { name: /Murugan Arumugam.*Waiting to join · Annapoorani/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Murugan Arumugam.*Waiting to join · Metro Society/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     // The secretary hears of it, and approves.
@@ -71,10 +71,10 @@ describe('a new member joins', () => {
     expect(within(admit).getByRole('group', { name: 'Their documents' })).toHaveTextContent(/Aadhaar card.*PAN card.*Ration card.*Bank passbook.*Income proof.*Passport photo/);
     await user.click(within(admit).getByRole('button', { name: 'Approve as a member' }));
     expect(within(admit).getByText('Enter the village or town they live in.')).toBeInTheDocument();
-    await user.type(within(admit).getByLabelText('Village or town'), 'Alanganallur');
+    await user.type(within(admit).getByLabelText('Village or town'), 'Ambattur');
     await user.type(within(admit).getByLabelText('Occupation'), 'Vegetable vendor');
     await user.click(within(admit).getByRole('button', { name: 'Approve as a member' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(/Murugan Arumugam is now a member, number ANN-M-\d{4}/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/Murugan Arumugam is now a member, number MET-M-\d{4}/);
     const register = screen.getByRole('table', { name: 'Members of the society' });
     expect(within(register).getByRole('link', { name: 'Murugan Arumugam' })).toBeInTheDocument();
 
@@ -82,9 +82,9 @@ describe('a new member joins', () => {
     await viewAs(user, 'Member');
     await user.click(within(demoBar()).getByRole('button', { name: /^Member: / }));
     await user.click(await screen.findByRole('menuitem', { name: /Murugan Arumugam/ }));
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Annapoorani Credit Society' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Welcome to The Chennai Metropolitan Co-operative Housing Society Ltd No.900' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Apply for a loan' }));
-    expect(await screen.findByLabelText('Lender: Annapoorani Credit Society')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Lender: The Chennai Metropolitan Co-operative Housing Society Ltd No.900')).toBeInTheDocument();
     // The joining documents are on file: the loan asks only for a pay slip.
     const papers = screen.getByRole('group', { name: 'Documents' });
     expect(within(papers).getByText('Pay slip')).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import { CalendarDays, Check, CircleAlert, Clock, HandCoins, Landmark, PiggyBank, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoadingTiles } from '@/components/LoadingTiles';
@@ -35,7 +36,7 @@ export function SocietyDashboardPage() {
   );
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const short = society?.name.replace(/ Credit Society$/, '') ?? '';
+  const short = societyShortName(society) ?? '';
 
   return (
     <>
@@ -47,7 +48,7 @@ export function SocietyDashboardPage() {
       {!data ? (
         <LoadingTiles count={8} className="sm:grid-cols-2 xl:grid-cols-4" />
       ) : (
-        <div aria-busy={loading} className={cn('g-dash', loading && 'opacity-80 transition-opacity')}>
+        <div aria-busy={loading} className={cn('g-dash g-home', loading && 'opacity-80 transition-opacity')}>
           <Books data={data} />
           <NextRemittance data={data} />
           <Income data={data} societyId={societyId} />
@@ -95,7 +96,7 @@ function NextRemittance({ data }: { data: SocietyDashboard }) {
         <CalendarDays size={22} aria-hidden />
       </span>
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-        <p style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Next remittance to {federation.name.replace(/ Credit Federation$/, '')}</p>
+        <p style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Next remittance to {federation.shortName}</p>
         <p className="g-sub" style={{ margin: 0 }}>
           {next ? (
             <>

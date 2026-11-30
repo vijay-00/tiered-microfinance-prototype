@@ -352,7 +352,9 @@ export const societySchema = z.object({
   id: idSchema,
   federationId: idSchema,
   name: z.string().min(1),
-  /** Short code used to prefix receipt numbers, e.g. ANN. */
+  /** What to call it where space is short, when the full name is long: Metro Society. */
+  shortName: z.string().min(1).optional(),
+  /** Short code used to prefix receipt numbers, e.g. MET. */
   code: z.string().regex(/^[A-Z]{3}$/),
   district: z.string().min(1),
   registrationNo: z.string().min(1),
@@ -368,6 +370,16 @@ export const societySchema = z.object({
   kind: z.enum(['SOCIETY', 'FEDERATION']).optional(),
 });
 export type Society = z.infer<typeof societySchema>;
+
+/**
+ * A society's name where space is short: its short name if it has one,
+ * otherwise its name without "Credit Society" (Grama Valarchi).
+ */
+export function societyShortName(society: Pick<Society, 'name' | 'shortName'>): string;
+export function societyShortName(society: Pick<Society, 'name' | 'shortName'> | undefined): string | undefined;
+export function societyShortName(society: Pick<Society, 'name' | 'shortName'> | undefined): string | undefined {
+  return society ? (society.shortName ?? society.name.replace(/ Credit Society$/, '')) : undefined;
+}
 
 /** The federation's own book of direct members, rather than a member society. */
 export function isFederationBook(society: Pick<Society, 'kind'> | undefined): boolean {

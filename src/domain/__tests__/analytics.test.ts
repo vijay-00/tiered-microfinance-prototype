@@ -35,7 +35,9 @@ describe('the network analytics', () => {
   });
 
   it('ranks the society, and counts the federation’s own income and funds', () => {
-    expect(a.league.map((r) => [r.society.name, r.health])).toEqual([['Annapoorani Credit Society', 'GOOD']]);
+    // Metro Society lends; the map's other societies have members and nothing lent yet.
+    expect(a.league.find((r) => r.society.id === 'soc_1')).toMatchObject({ health: 'GOOD' });
+    expect(a.league.filter((r) => r.society.id !== 'soc_1').every((r) => r.outstanding === 0 && r.borrowers === 0)).toBe(true);
     expect(a.remittancesOnTime).toEqual({ onTime: 1, total: 1 });
     expect(a.income.fromSocieties).toBeGreaterThan(0);
     expect(a.income.fromDirect).toBeGreaterThan(0);

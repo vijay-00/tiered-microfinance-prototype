@@ -50,6 +50,14 @@ export interface LeagueRow {
   readonly health: Health;
 }
 
+export type CameBackKey =
+  | 'fromSocieties'
+  | 'fromDirect'
+  | 'societiesPrincipal'
+  | 'societiesInterest'
+  | 'directPrincipal'
+  | 'directInterest';
+
 export interface NetworkAnalytics {
   readonly asOf: ISODate;
   readonly yearFrom: ISODate;
@@ -64,8 +72,12 @@ export interface NetworkAnalytics {
     readonly borrowers: number;
   };
   readonly months: readonly MonthFlow[];
-  /** What came back up to the federation, by week, month or year. */
-  readonly cameBack: ByPeriod<'fromSocieties' | 'fromDirect'>;
+  /**
+   * What came back up to the federation, by week, month or year: in all, and
+   * split into principal and interest, from the societies and from its own
+   * members. The last yearly span is this financial year.
+   */
+  readonly cameBack: ByPeriod<CameBackKey>;
   /** Repayments by societies to the federation this year, paid in full on the day. */
   readonly remittancesOnTime: { readonly onTime: number; readonly total: number };
   readonly byLender: { readonly societies: Paise; readonly direct: Paise };
@@ -195,10 +207,18 @@ export function networkAnalytics(state: WorldState): NetworkAnalytics {
       borrowers: new Set(active.map((l) => l.loan.memberId)).size,
     },
     months,
-    cameBack: byPeriod(state.clock, (span) => ({
-      fromSocieties: sum(Object.values(state.tranches).flatMap((t) => t.remittances.filter((r) => inSpan(r.paidOn, span)).map((r) => r.interestPaid + r.principalPaid))),
-      fromDirect: sum(loans.filter((l) => l.loan.societyId === book?.id).flatMap((l) => l.receipts.filter((r) => inSpan(r.receivedOn, span)).map((r) => r.amount))),
-    })),
+    cameBack: byPeriod(state.clock, (span) => {
+      const remitted = Object.values(state.tranches).flatMap((t) => t.remittances.filter((r) => inSpan(r.paidOn, span)));
+      const received = loans.filter((l) => l.loan.societyId === book?.id).flatMap((l) => l.receipts.filter((r) => inSpan(r.receivedOn, span)));
+      return {
+        fromSocieties: sum(remitted.map((r) => r.interestPaid + r.principalPaid)),
+        fromDirect: sum(received.map((r) => r.amount)),
+        societiesPrincipal: sum(remitted.map((r) => r.principalPaid)),
+        societiesInterest: sum(remitted.map((r) => r.interestPaid)),
+        directPrincipal: sum(received.map((r) => r.allocation.overduePrincipal + r.allocation.currentPrincipal + r.allocation.prepaidPrincipal)),
+        directInterest: sum(received.map((r) => r.allocation.overdueInterest + r.allocation.currentInterest)),
+      };
+    }),
     remittancesOnTime: { onTime: remittances.filter((r) => punctuality(r) === 'ON_TIME').length, total: remittances.length },
     byLender: { societies: outstanding - owed(directIds), direct: owed(directIds) },
     byPurpose: [...byPurpose].map(([purpose, v]) => ({ purpose, ...v })).sort((a, b) => b.outstanding - a.outstanding),

@@ -2,7 +2,7 @@
   {
     "id": "pool_01",
     "societyId": "soc_1",
-    "reference": "ANN/POOL/2026-27/01",
+    "reference": "MET/POOL/2026-27/01",
     "createdOn": "2026-03-21",
     "submittedOn": "2026-03-25",
     "status": "UNDER_APEX_REVIEW",
@@ -80,7 +80,7 @@
   {
     "id": "pool_04",
     "societyId": "soc_1",
-    "reference": "ANN/POOL/2026-27/02",
+    "reference": "MET/POOL/2026-27/02",
     "createdOn": "2026-10-12",
     "status": "OPEN",
     "applicationIds": [

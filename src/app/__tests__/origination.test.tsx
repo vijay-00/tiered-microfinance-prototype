@@ -43,14 +43,14 @@ describe('origination, through the screens', () => {
 
     // The secretary adds it, and the other approved applications, to the open pool and submits it.
     await user.click(within(sidebar()).getByRole('link', { name: 'Batches' }));
-    await user.click(await screen.findByRole('link', { name: 'Add to ANN/POOL/2026-27/02' }));
+    await user.click(await screen.findByRole('link', { name: 'Add to MET/POOL/2026-27/02' }));
     const pool = await screen.findByRole('region', { name: 'The batch' });
     expect(within(pool).getByText('8 of 1–20 members')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Select all' }));
     expect(within(pool).getByText('12 of 1–20 members')).toBeInTheDocument();
     expect(within(pool).getByText('Kept by the society, a 2% spread')).toBeInTheDocument();
     await user.click(within(pool).getByRole('button', { name: 'Submit to the federation' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Submit ANN/POOL/2026-27/02?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Submit MET/POOL/2026-27/02?' });
     await user.click(within(confirm).getByRole('button', { name: 'Submit' }));
     expect(await screen.findByText(/Waiting for the federation to take it up/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/pools/pool_04');
@@ -58,7 +58,7 @@ describe('origination, through the screens', () => {
     // The federation takes it up and sanctions it in full.
     await viewAs(user, 'Apex Officer');
     await user.click(within(sidebar()).getByRole('link', { name: /^Society requests/ }));
-    await user.click(await screen.findByRole('link', { name: 'ANN/POOL/2026-27/02' }));
+    await user.click(await screen.findByRole('link', { name: 'MET/POOL/2026-27/02' }));
     // Any member in the batch opens to what they earn, against what they would repay.
     await user.click(await screen.findByRole('tab', { name: /^Members/ }));
     await user.click(screen.getByRole('button', { name: 'See Deepa Duraisamy' }));
@@ -69,14 +69,14 @@ describe('origination, through the screens', () => {
     await user.click(await screen.findByRole('button', { name: 'Begin review' }));
     const terms = await screen.findByRole('region', { name: 'Terms' });
     await user.click(within(terms).getByRole('button', { name: /^Sanction ₹7,50,000$/ }));
-    expect(await screen.findByRole('heading', { name: 'Sanctioned as PACF/SAN/2026-27/022' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sanctioned as TNCHF/SAN/2026-27/022' })).toBeInTheDocument();
     expect(journalOf(store.getState().world, 'soc_1')).toHaveLength(journalBefore);
 
     // The secretary draws it down and pays the twelve members out.
     await viewAs(user, 'Society Secretary');
     await user.click(within(await screen.findByRole('dialog', { name: 'Funding sanctioned' })).getByRole('button', { name: 'Later' }));
     await user.click(within(sidebar()).getByRole('link', { name: /^Funding/ }));
-    await user.click(await screen.findByRole('link', { name: 'PACF/SAN/2026-27/022' }));
+    await user.click(await screen.findByRole('link', { name: 'TNCHF/SAN/2026-27/022' }));
     const waiting = await screen.findByRole('region', { name: 'Awaiting disbursement' });
     expect(within(waiting).getByText('12 members awaiting disbursement')).toBeInTheDocument();
     await user.click(within(waiting).getByRole('button', { name: 'Draw down and disburse' }));
@@ -142,7 +142,7 @@ describe('an under-sanctioned batch', () => {
         on: world.clock,
         trancheId: 'trn_04',
         poolId: 'pool_05',
-        sanctionRef: 'PACF/SAN/2026-27/022',
+        sanctionRef: 'TNCHF/SAN/2026-27/022',
         sanctionedAmount: 60_000_000,
         wholesaleRateBps: 950,
         tenureMonths: 24,

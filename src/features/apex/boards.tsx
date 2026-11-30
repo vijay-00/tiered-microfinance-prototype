@@ -112,7 +112,7 @@ export function AreaTrend({
             );
           })}
         </svg>
-        {!nothing && labels.length > 0 ? (
+        {labels.length > 0 && (!nothing || hover !== undefined) ? (
           <>
             {series.map((s) => (
               <span
@@ -218,11 +218,23 @@ export function RingDonut({
   const r = 80;
   const c = 2 * Math.PI * r;
   let offset = 0;
-  const shown = hover !== undefined ? parts[hover] : undefined;
+  const shown = hover !== undefined && hover >= 0 ? parts[hover] : undefined;
+  // With nothing to show, the empty ring still answers a hover.
+  const emptyOn = total === 0 && hover === -1;
   return (
     <div style={{ position: 'relative', width: 220, height: 220, margin: '14px auto 0' }}>
       <svg role={onPick ? 'group' : 'img'} aria-label={label} viewBox="0 0 220 220" width="220" height="220" style={{ overflow: 'visible' }}>
-        <circle cx="110" cy="110" r={r} fill="none" stroke="#f1eef9" strokeWidth="26" />
+        <circle
+          cx="110"
+          cy="110"
+          r={r}
+          fill="none"
+          stroke={emptyOn ? '#e4defa' : '#f1eef9'}
+          strokeWidth={emptyOn ? 34 : 26}
+          style={{ transition: 'stroke-width .15s, stroke .15s' }}
+          onMouseEnter={total === 0 ? () => setHover(-1) : undefined}
+          onMouseLeave={total === 0 ? () => setHover(undefined) : undefined}
+        />
         {total > 0
           ? parts.map((p, i) => {
               const len = (p.value / total) * c;
@@ -268,7 +280,12 @@ export function RingDonut({
           : null}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', pointerEvents: 'none', padding: '0 44px', lineHeight: 1.25 }}>
-        {shown ? (
+        {emptyOn ? (
+          <>
+            <b style={{ fontFamily: 'Nunito, sans-serif', fontSize: 20, fontWeight: 800 }}>Nothing yet</b>
+            <span style={{ fontSize: 14, color: 'var(--g-muted)' }}>Fills in as money moves</span>
+          </>
+        ) : shown ? (
           <>
             <span style={{ fontSize: 14, fontWeight: 700, color: shown.color, lineHeight: 1.2 }}>{shown.name}</span>
             <b style={{ fontFamily: 'Nunito, sans-serif', fontSize: fitInRing(format(shown.value), 22), fontWeight: 800, whiteSpace: 'nowrap' }} className="num">{format(shown.value)}</b>
@@ -323,9 +340,12 @@ export function TrendCard<K extends string>({
   stats,
   className = 'g-s8',
   onDrill,
+  control,
 }: {
   title: string;
   sub: string;
+  /** A small choice right beside the title, such as what part of the money to show. */
+  control?: ReactNode;
   /** The card's region name. */
   label: string;
   figures: ReactNode;
@@ -346,7 +366,10 @@ export function TrendCard<K extends string>({
     <section className={`g-card flush ${className}`} aria-label={label}>
       <div className="g-board">
         <div className="g-board-side">
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{title}</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{title}</h2>
+            {control}
+          </div>
           <span className="g-sub" style={{ marginTop: 0 }}>{sub}</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 16 }}>{figures}</div>
           {action ? <div style={{ marginTop: 20 }}>{action}</div> : null}

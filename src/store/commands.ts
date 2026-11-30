@@ -225,9 +225,9 @@ export function nextPoolId(world: WorldState): ID {
 }
 
 /**
- * ANN/BATCH/2026-27/03: the society's batches are numbered afresh each
+ * MET/BATCH/2026-27/03: the society's batches are numbered afresh each
  * financial year. Batches were once called pools, and the numbering carries
- * on from any ANN/POOL/ reference of the same year, so none repeats.
+ * on from any MET/POOL/ reference of the same year, so none repeats.
  */
 export function nextPoolReference(world: WorldState, societyId: ID): string {
   const { code } = societyOf(world, societyId);
@@ -244,7 +244,7 @@ export function nextTrancheId(world: WorldState): ID {
   return `trn_${String(highest(Object.keys(world.tranches), /^trn_(\d+)$/) + 1).padStart(2, '0')}`;
 }
 
-/** PACF/SAN/2026-27/022: the federation numbers its sanctions across all societies. */
+/** TNCHF/SAN/2026-27/022: the federation numbers its sanctions across all societies. */
 export function nextSanctionRef(world: WorldState): string {
   const prefix = `${world.federation.shortName}/SAN/${financialYear(world.clock)}/`;
   const last = highestAfter(Object.values(world.tranches).map((t) => t.tranche.sanctionRef), prefix);
@@ -465,8 +465,8 @@ export function joinRequestEvent(world: WorldState, input: JoinInput): { event: 
 }
 
 /**
- * ANN-M-0903 for a society's member, numbered on from its register;
- * PACF-D-0002 for one of the federation's own direct members.
+ * MET-M-0903 for a society's member, numbered on from its register;
+ * TNCHF-D-0002 for one of the federation's own direct members.
  */
 export function nextMembershipNo(world: WorldState, societyId: ID): string {
   const society = societyOf(world, societyId);

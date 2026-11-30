@@ -47,7 +47,7 @@ describe('the delinquency scenario, through the screens', () => {
       const drawer = await screen.findByRole('dialog', { name: 'Record a payment' });
       await user.click(within(drawer).getByRole('button', { name: 'Amount due' }));
       await user.click(within(drawer).getByRole('button', { name: /^Record ₹/ }));
-      await within(drawer).findByText(/^Receipt ANN\/R\/\d+ recorded$/);
+      await within(drawer).findByText(/^Receipt MET\/R\/\d+ recorded$/);
       await user.click(within(drawer).getByRole('button', { name: 'Done' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
@@ -118,7 +118,7 @@ describe('the walkthrough', () => {
 describe('demo controls', () => {
   it('switches to another society’s books', async () => {
     const { user } = renderApp('/dashboard');
-    await user.click(within(demoBar()).getByRole('button', { name: 'Society: Annapoorani Credit Society' }));
+    await user.click(within(demoBar()).getByRole('button', { name: 'Society: The Chennai Metropolitan Co-operative Housing Society Ltd No.900' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Grama Valarchi Credit Society/ }));
     expect(await within(sidebar().parentElement!).findByText('Grama Valarchi')).toBeInTheDocument();
     expect(within(demoBar()).getByRole('button', { name: 'Society: Grama Valarchi Credit Society' })).toBeInTheDocument();

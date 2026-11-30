@@ -28,7 +28,7 @@ export function Money({ paise, className }: { paise: Paise; className?: string }
   return <span className={cn('num', paise < 0 && 'g-neg', className)}>{formatPaise(paise)}</span>;
 }
 
-/** AN for Annapoorani Credit Society, SM for Sakthi Mahalir, DS for Dr. Sudha Ramanathan. */
+/** AN for The Chennai Metropolitan Co-operative Housing Society Ltd No.900, SM for Sakthi Mahalir, DS for Dr. Sudha Ramanathan. */
 export function initials(name: string): string {
   const words = name
     .replace(/ Credit (Society|Federation)$/, '')

@@ -6,6 +6,7 @@ import type { Drill, DrillQuery } from '@/domain/drilldown';
 import { formatDate } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
+import { areaKey, useArea } from './area';
 
 /**
  * Click any chart to see what lies behind it. One window for every chart:
@@ -14,6 +15,32 @@ import { useAppStore, useRepositories } from '@/store/context';
  */
 
 const DrillContext = createContext<(query: DrillQuery) => void>(() => {});
+
+/**
+ * Any figure on a dashboard that opens what lies behind it: a tile, a
+ * headline amount, a figure in a strip. The label says what it is and what
+ * a click does.
+ */
+export function DrillTarget({
+  query,
+  label,
+  className,
+  style,
+  children,
+}: {
+  query: DrillQuery;
+  label: string;
+  className?: string;
+  style?: React.CSSProperties;
+  children: ReactNode;
+}) {
+  const drill = useDrill();
+  return (
+    <button type="button" className={`g-drillable ${className ?? 'plain'}`} style={style} aria-label={`${label}. Show what is behind it`} title="Click for details" onClick={() => drill(query)}>
+      {children}
+    </button>
+  );
+}
 
 /** Opens the drill-down window for a chart's bar, slice or point. */
 export function useDrill(): (query: DrillQuery) => void {
@@ -58,7 +85,9 @@ function DrillWindow({ query, onClose }: { query: DrillQuery; onClose: () => voi
   const repositories = useRepositories();
   const version = useAppStore((s) => s.world.eventCount);
   const navigate = useNavigate();
-  const { data, error } = useQuery(`drill:${JSON.stringify(query)}:${version}`, () => repositories.reports.getDrill(query));
+  // Within the area picked on the federation's map, when one is.
+  const [area] = useArea();
+  const { data, error } = useQuery(`drill:${JSON.stringify(query)}:${version}:${areaKey(area)}`, () => repositories.reports.getDrill(query, area));
   const go = (href: string) => {
     onClose();
     navigate(href);

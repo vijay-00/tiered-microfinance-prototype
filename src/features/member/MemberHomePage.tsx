@@ -66,7 +66,7 @@ function MemberLoansHome() {
       ) : data.length === 0 ? (
         <p className="g-sub">You have no loans with the {direct ? 'federation' : 'society'} yet.</p>
       ) : (
-        <div className="g-dash">
+        <div className="g-dash g-home">
           {data.map((loan) => (
             <section key={loan.loanId} className="g-card g-blur g-s6 g-col" aria-label={`Loan of ${loan.principal / 100}`}>
               <div className="g-cardhead">

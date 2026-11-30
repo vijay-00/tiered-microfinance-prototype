@@ -1,5 +1,5 @@
 import type { AttachedDocument, ID, ISODate, JoinRequest } from './types';
-import { isFederationBook } from './types';
+import { isFederationBook, societyShortName } from './types';
 import type { WorldState } from './world';
 
 /**
@@ -29,7 +29,7 @@ export function joinQueue(state: WorldState, societyId: ID): JoinRow[] {
 
 export interface JoinStatus {
   readonly request: JoinRequest;
-  /** Annapoorani Credit Society, or the federation's name. */
+  /** The Chennai Metropolitan Co-operative Housing Society Ltd No.900, or the federation's name. */
   readonly joining: string;
   readonly direct: boolean;
   /** Who decides it: "the Society Secretary", or "the Apex Officer". */
@@ -55,13 +55,20 @@ export function joinStatus(state: WorldState, userId: ID): JoinStatus | undefine
   };
 }
 
-/** Where someone may ask to join: every society, and the federation directly if it keeps a book. */
-export function joinChoices(state: WorldState): ReadonlyArray<{ societyId: ID; name: string; place: string; direct: boolean }> {
-  return state.societies.map((s) => {
+/**
+ * Where someone may ask to join: every society with a secretary to admit
+ * them, and the federation directly if it keeps a book, its apex officer
+ * admitting.
+ */
+export function joinChoices(state: WorldState): ReadonlyArray<{ societyId: ID; name: string; short: string; place: string; direct: boolean }> {
+  const headed = (s: (typeof state.societies)[number]) =>
+    isFederationBook(s) || state.users.some((u) => u.role === 'SECRETARY' && u.societyId === s.id);
+  return state.societies.filter(headed).map((s) => {
     const direct = isFederationBook(s);
     return {
       societyId: s.id,
       name: direct ? state.federation.name : s.name,
+      short: direct ? 'The federation' : societyShortName(s),
       place: direct ? 'Join the federation directly, as one of its own members' : s.district,
       direct,
     };

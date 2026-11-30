@@ -86,6 +86,6 @@ describe('statements and the trial balance', () => {
     await user.click(within(trial).getByRole('link', { name: /Member Loans Receivable/ }));
     const t = await screen.findByRole('region', { name: 'T-account 1100' });
     expect(within(t).getByRole('region', { name: 'Debit' })).toHaveTextContent(/Disbursement to/);
-    expect(within(t).getByRole('region', { name: 'Credit' })).toHaveTextContent(/Receipt ANN\/R\//);
+    expect(within(t).getByRole('region', { name: 'Credit' })).toHaveTextContent(/Receipt MET\/R\//);
   });
 });

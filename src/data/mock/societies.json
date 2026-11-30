@@ -2,10 +2,11 @@
   {
     "id": "soc_1",
     "federationId": "fed_1",
-    "name": "Annapoorani Credit Society",
-    "code": "ANN",
-    "district": "Madurai",
-    "registrationNo": "TN/MDU/CS/1987/0142",
+    "name": "The Chennai Metropolitan Co-operative Housing Society Ltd No.900",
+    "shortName": "Metro Society",
+    "code": "MET",
+    "district": "Chennai",
+    "registrationNo": "TN/CHN/CS/1987/0142",
     "creditLimit": 250000000,
     "openedOn": "1987-06-12"
   },

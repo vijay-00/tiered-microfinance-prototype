@@ -244,10 +244,10 @@ export const TOUR: readonly TourScene[] = [
     rung: 'MEMBER',
     direction: 'up',
     title: 'A new member asks to join',
-    spot: { find: region('Join form'), say: 'Murugan gives his name and mobile number, attaches his documents, and picks Annapoorani Credit Society' },
+    spot: { find: region('Join form'), say: 'Murugan gives his name and mobile number, attaches his documents, and picks The Chennai Metropolitan Co-operative Housing Society Ltd No.900' },
     spotAfter: { find: region('Your request to join'), say: 'Sent. He is logged in at once, and sees that the Society Secretary has his request' },
     caption:
-      'Murugan Arumugam wants to join Annapoorani Credit Society. On the sign-up screen he gives his name and mobile number, attaches his Aadhaar, PAN, ration card, bank passbook, income proof and photo, and picks the society. He gives these once: the society keeps them for every loan after. He gets a login straight away, so he can follow his request.',
+      'Murugan Arumugam wants to join The Chennai Metropolitan Co-operative Housing Society Ltd No.900. On the sign-up screen he gives his name and mobile number, attaches his Aadhaar, PAN, ration card, bank passbook, income proof and photo, and picks the society. He gives these once: the society keeps them for every loan after. He gets a login straight away, so he can follow his request.',
     path: () => '/join',
     doing: 'Murugan asks to join the society',
     act: (store) => {
@@ -271,7 +271,7 @@ export const TOUR: readonly TourScene[] = [
     userId: SECRETARY,
     path: () => '/members',
     doing: 'Society Secretary Meenakshi approves Murugan',
-    act: (store, ids) => admit(store, ids.societyJoin!, SECRETARY, { village: 'Alanganallur', occupation: 'Vegetable vendor' }),
+    act: (store, ids) => admit(store, ids.societyJoin!, SECRETARY, { village: 'Ambattur', occupation: 'Vegetable vendor' }),
     after: () => '/members',
   },
   {
@@ -282,7 +282,7 @@ export const TOUR: readonly TourScene[] = [
     spot: { find: region('Application form'), say: 'Society member Veerappan fills in the amount and loan type, sees his instalment, and attaches his pay slip' },
     spotAfter: { find: region('Your application'), say: 'Sent to his society. He can follow every step from here, from the visit to the payout' },
     caption:
-      'This is Society member Veerappan Pandian, of Annapoorani Credit Society, on his own phone. He asks for ₹3,00,000 to repair his house over 5 years. As he types, the app shows his monthly instalment. His other documents are on file from when he joined, so he attaches only his latest pay slip, and sends it to his society.',
+      'This is Society member Veerappan Pandian, of The Chennai Metropolitan Co-operative Housing Society Ltd No.900, on his own phone. He asks for ₹3,00,000 to repair his house over 5 years. As he types, the app shows his monthly instalment. His other documents are on file from when he joined, so he attaches only his latest pay slip, and sends it to his society.',
     userId: SOCIETY_MEMBER.userId,
     path: () => '/me/apply',
     doing: 'Society member Veerappan sends his application',
@@ -326,7 +326,7 @@ export const TOUR: readonly TourScene[] = [
     spot: { find: either(region('Appraisal'), region('Field visit')), say: 'Society Secretary Meenakshi enters Society member Veerappan’s income here. The app checks the repayment is within the safe limit' },
     spotAfter: { find: region('Decision'), say: 'Approved by the society: ₹3,00,000 over 5 years at 11.5%' },
     caption:
-      'This is Society Secretary Meenakshi Sundaram, of Annapoorani society. She sees Society member Veerappan’s documents and Field Officer Karthik’s visit, with its location on the map. She enters his monthly income, the app checks the instalment is affordable, and she approves the loan.',
+      'This is Society Secretary Meenakshi Sundaram, of Metro Society society. She sees Society member Veerappan’s documents and Field Officer Karthik’s visit, with its location on the map. She enters his monthly income, the app checks the instalment is affordable, and she approves the loan.',
     userId: SECRETARY,
     path: (ids) => `/applications/${ids.societyApplication}`,
     doing: 'Society Secretary Meenakshi appraises and approves',
@@ -357,10 +357,10 @@ export const TOUR: readonly TourScene[] = [
     rung: 'FEDERATION',
     direction: 'up',
     title: 'The federation sanctions',
-    spot: { find: either(button('Begin review'), region('Terms')), say: 'Apex Officer Dr. Sudha opens Annapoorani’s request to review it and sanction the funds' },
+    spot: { find: either(button('Begin review'), region('Terms')), say: 'Apex Officer Dr. Sudha opens Metro Society’s request to review it and sanction the funds' },
     spotAfter: { find: either(region('Decision'), region('The request')), say: 'Sanctioned. The money can now go down the ladder to the society' },
     caption:
-      'This is Apex Officer Dr. Sudha Ramanathan, credit manager at Ponni Apex federation, the top of the ladder. Her list shows the batches societies have sent. She checks Annapoorani’s repayment record, then sanctions the funds at the federation’s 9.5% rate.',
+      'This is Apex Officer Dr. Sudha Ramanathan, credit manager at TNCHF federation, the top of the ladder. Her list shows the batches societies have sent. She checks Metro Society’s repayment record, then sanctions the funds at the federation’s 9.5% rate.',
     userId: APEX,
     path: (ids) => `/apex/requests/${ids.pool}`,
     doing: 'Apex Officer Dr. Sudha sanctions the funds',
@@ -485,9 +485,9 @@ export const TOUR: readonly TourScene[] = [
     chapter: 'society',
     rung: 'FEDERATION',
     title: 'A full circle',
-    spot: { find: either(region('Remittances'), region('Owed to the federation')), say: 'Annapoorani’s payment to the federation, received on time' },
+    spot: { find: either(region('Remittances'), region('Owed to the federation')), say: 'Metro Society’s payment to the federation, received on time' },
     caption:
-      'At the federation, Apex Officer Dr. Sudha sees Annapoorani’s payment arrive, on time and in full. The request went up the ladder, the money came down, and the repayment came back up: a full circle.',
+      'At the federation, Apex Officer Dr. Sudha sees Metro Society’s payment arrive, on time and in full. The request went up the ladder, the money came down, and the repayment came back up: a full circle.',
     userId: APEX,
     path: () => '/apex/societies/soc_1',
     long: true,

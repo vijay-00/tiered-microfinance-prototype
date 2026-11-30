@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import { Check, ChevronRight, CircleAlert, Clock, Download, MapPin, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { FederationHome, FederationSocietyRow } from '@/domain/federation';
@@ -5,10 +6,7 @@ import { downloadCsv, rupeesCell, toCsv } from '@/lib/csv';
 import { plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { Avatar, BigMoney, LimitBar, Loading, Money, PageHead, Pill, PunctualityDots } from './glass';
-
-const short = (name: string) => name.replace(/ Credit Society$/, '');
-
+import { Avatar, BigMoney, LimitBar, Loading, Money, PageHead, Pill, PunctualityDots } from './glass';
 /** E4: each member society as a card: what it may draw, what it owes and how it repays. */
 export function SocietiesPage() {
   const version = useAppStore((s) => s.world.eventCount);
@@ -21,7 +19,7 @@ export function SocietiesPage() {
     <>
       <PageHead
         title="Societies"
-        sub={`${data ? plural(data.societies.length, 'society', 'societies') : 'Societies'} borrow from ${federation.name.replace(/ Credit Federation$/, '')}. What each may draw, what it owes and how it repays.`}
+        sub={`${data ? plural(data.societies.length, 'society', 'societies') : 'Societies'} borrow from ${federation.shortName}. What each may draw, what it owes and how it repays.`}
         actions={
           data ? (
             <button type="button" className="g-btn" onClick={() => downloadCsv(`${federation.shortName}-societies-${clock}.csv`, societiesCsv(data))}>
@@ -89,7 +87,7 @@ function SocietyCard({ row }: { row: FederationSocietyRow }) {
         <div className="min-w-0 flex-1">
           <h2 id={`soc-${society.id}`} className="g-strong m-0 text-base">
             <Link to={to} className="hover:underline">
-              {short(society.name)}
+              {societyShortName(society)}
             </Link>
           </h2>
           <span className="g-ref inline-flex items-center gap-1">

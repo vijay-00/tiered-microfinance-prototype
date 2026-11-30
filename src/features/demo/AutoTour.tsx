@@ -474,12 +474,12 @@ function MapOverlay({ scene, index }: { scene: TourScene; index: number }) {
       <div className="grid w-full max-w-5xl gap-6 md:grid-cols-2">
         <MapLadder
           title="A society member’s loan"
-          who="Veerappan, Annapoorani society"
+          who="Veerappan, Metro Society society"
           lit={!federationNext || end}
           done={federationNext || end}
           rungs={[
-            ['FEDERATION', 'Ponni Apex Federation', 'sanctions the funds, receives repayment'],
-            ['SOCIETY', 'Annapoorani Society', 'approves, asks the federation, pays out, repays'],
+            ['FEDERATION', 'TNCHF Federation', 'sanctions the funds, receives repayment'],
+            ['SOCIETY', 'Metro Society Society', 'approves, asks the federation, pays out, repays'],
             ['FIELD', 'Field officer', 'visits the member'],
             ['MEMBER', 'Member', 'applies, receives, repays by UPI'],
           ]}
@@ -490,7 +490,7 @@ function MapOverlay({ scene, index }: { scene: TourScene; index: number }) {
           lit={federationNext || end}
           done={end}
           rungs={[
-            ['FEDERATION', 'Ponni Apex Federation', 'approves, pays out from its own funds, collects'],
+            ['FEDERATION', 'TNCHF Federation', 'approves, pays out from its own funds, collects'],
             ['SOCIETY', 'No society', 'the federation acts as her society'],
             ['FIELD', 'Field officer', 'the same officer visits'],
             ['MEMBER', 'Member', 'applies, receives, repays by UPI'],

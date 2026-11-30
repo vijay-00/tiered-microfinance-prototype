@@ -26,7 +26,7 @@ function pay(state: WorldState, loanId: string, amount: number, n: number): Worl
     loanId,
     amount,
     mode: 'CASH',
-    receiptNo: `ANN/R/T${n}`,
+    receiptNo: `MET/R/T${n}`,
     source: 'CASH',
     electPrepayment: false,
     recordedBy: 'usr_officer',
@@ -36,7 +36,7 @@ function pay(state: WorldState, loanId: string, amount: number, n: number): Worl
 describe('scenario B: delinquency', () => {
   const b = world('B');
 
-  it('has three members behind at Annapoorani, one past ninety days, and one who caught up with penal interest', () => {
+  it('has three members behind at Metro Society, one past ninety days, and one who caught up with penal interest', () => {
     const ageing = ageingReport(b, 'soc_1');
     const bucket = (key: string) => ageing.buckets.find((x) => x.key === key)!.loans.map((l) => [l.loanId, l.daysPastDue]);
     expect(bucket('UPTO_60')).toEqual([

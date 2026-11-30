@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import { Check, ChevronRight, Clock, Download, Eye, Send, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { FundingDesk } from '@/domain/federation';
@@ -6,10 +7,7 @@ import { formatTenure } from '@/domain/machines';
 import { formatDate, plural } from '@/lib/format';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
-import { Avatar, Loading, Money, PageHead, Pill, WaitTicks } from './glass';
-
-const short = (name: string) => name.replace(/ Credit Society$/, '');
-
+import { Avatar, Loading, Money, PageHead, Pill, WaitTicks } from './glass';
 /** E2: pools submitted by societies, oldest first, and the decisions already taken. */
 export function FundingRequestsPage() {
   const version = useAppStore((s) => s.world.eventCount);
@@ -101,7 +99,7 @@ function Desk({ data }: { data: FundingDesk }) {
                       <div className="g-who">
                         <Avatar name={society.name} />
                         <div>
-                          <b>{short(society.name)}</b>
+                          <b>{societyShortName(society)}</b>
                           <Link to={`/apex/requests/${pool.id}`} className="g-ref hover:underline">
                             {pool.reference}
                           </Link>
@@ -173,7 +171,7 @@ function Desk({ data }: { data: FundingDesk }) {
                         <div className="g-who">
                           <Avatar name={d.society.name} />
                           <div>
-                            <b>{short(d.society.name)}</b>
+                            <b>{societyShortName(d.society)}</b>
                             <Link to={`/apex/requests/${d.pool.id}`} className="g-ref hover:underline">
                               {d.pool.reference}
                             </Link>

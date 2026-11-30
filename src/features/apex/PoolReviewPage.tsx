@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import { Check, CircleAlert, Eye, Send, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -16,8 +17,6 @@ import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
 import { selectCurrentUser } from '@/store/selectors';
 import { Loading, Money, PageHead, Pill } from './glass';
-
-const short = (name: string) => name.replace(/ Credit Society$/, '');
 
 /** E3: the evidence for a pool on the left, the federation's terms on the right. */
 export function PoolReviewPage() {
@@ -64,7 +63,7 @@ function Review({ review, society }: { review: PoolReview; society: FederationSo
   const user = useAppStore(selectCurrentUser);
   const { detail, composition } = review;
   const { pool, tranche } = detail;
-  const name = short(detail.society.name);
+  const name = societyShortName(detail.society);
   const undecided = pool.status === 'SUBMITTED' || pool.status === 'UNDER_APEX_REVIEW';
   const waitingDays = Math.max(0, Math.round((Date.parse(clock) - Date.parse(pool.submittedOn!)) / 86_400_000));
   const mayReview = can(user.role, 'REVIEW_POOL');
@@ -85,7 +84,7 @@ function Review({ review, society }: { review: PoolReview; society: FederationSo
       <PageHead
         title={
           <span className="inline-flex flex-wrap items-center gap-3">
-            {name}’s society request <StatusPill status={pool.status} />
+            Society request from {name} <StatusPill status={pool.status} />
           </span>
         }
         sub={

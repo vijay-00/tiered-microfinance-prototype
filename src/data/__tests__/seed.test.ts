@@ -37,19 +37,26 @@ describe('the demo’s clean start', () => {
   const seed = cleanStart(loadScenarioA(), 'soc_1', 5, (role) => role === 'LOAN_OFFICER');
   const world = replay(createWorld(seed.base), seed.events);
 
-  it("holds Annapoorani and the federation's own book, five society members and one federation member, each with a login, and nothing on file", () => {
+  it("holds Metro Society and the federation's own book, five society members and one federation member, each with a login, and nothing on file", () => {
     expect(world.societies.map((s) => [s.name, s.kind ?? 'SOCIETY'])).toEqual([
-      ['Annapoorani Credit Society', 'SOCIETY'],
-      ['Ponni Apex Credit Federation (direct members)', 'FEDERATION'],
+      ['The Chennai Metropolitan Co-operative Housing Society Ltd No.900', 'SOCIETY'],
+      ['Tamil Nadu Co-operative Housing Federation (direct members)', 'FEDERATION'],
+      ['Grama Valarchi Credit Society', 'SOCIETY'],
+      ['Sakthi Mahalir Credit Society', 'SOCIETY'],
+      ['Kovai Co-operative Housing Society Ltd', 'SOCIETY'],
+      ['Nellai Co-operative Housing Society Ltd', 'SOCIETY'],
     ]);
-    expect(world.members).toHaveLength(6);
+    // Beyond the first six, the map's societies' members: on the register, with no login.
+    const onMap = world.members.slice(6);
+    expect(onMap.map((m) => m.societyId)).toEqual([...Array(6).fill('soc_2'), ...Array(6).fill('soc_3'), ...Array(4).fill('soc_4'), ...Array(4).fill('soc_5')]);
+    expect(world.users.some((u) => onMap.some((m) => m.id === u.memberId) || ['soc_2', 'soc_3', 'soc_4', 'soc_5'].includes(u.societyId ?? ''))).toBe(false);
     expect(world.members.slice(0, 5).every((m) => m.societyId === 'soc_1' && m.status === 'ACTIVE')).toBe(true);
     expect(world.members[5]).toMatchObject({ societyId: 'soc_fed', name: 'Rajeswari Natarajan', status: 'ACTIVE' });
     // The federation set aside its own funds to lend its direct members.
     expect(trialBalanceOf(world, 'soc_fed').balanced).toBe(true);
     const logins = world.users.filter((u) => u.role === 'MEMBER');
-    expect(logins.map((u) => u.memberId)).toEqual(world.members.map((m) => m.id));
-    expect(logins.map((u) => u.name)).toEqual(world.members.map((m) => m.name));
+    expect(logins.map((u) => u.memberId)).toEqual(world.members.slice(0, 6).map((m) => m.id));
+    expect(logins.map((u) => u.name)).toEqual(world.members.slice(0, 6).map((m) => m.name));
     // The seed's member login comes first, under the same id.
     expect(logins[0]).toMatchObject({ id: 'usr_member', name: 'Veerappan Pandian' });
     expect(world.applications).toEqual([]);

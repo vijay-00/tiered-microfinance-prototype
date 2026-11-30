@@ -1,6 +1,7 @@
 import { compareISO } from './dates';
 import { formatPaise } from './money';
 import type { ID, ISODate, Pool, Society, User } from './types';
+import { societyShortName } from './types';
 import { isFederationBook } from './types';
 import type { WorldState } from './world';
 
@@ -109,13 +110,13 @@ export function recentActivity(state: WorldState, options: { societyId?: ID; lim
     for (const r of t.remittances) {
       if (r.interestPaid + r.principalPaid === 0) continue;
       const who = by(r.recordedBy);
-      out.push({ on: r.paidOn, kind: 'REMITTED', title: 'Repaid the federation', text: `${who.name} sent ${formatPaise(r.interestPaid + r.principalPaid)} from ${society?.name.replace(/ Credit Society$/, '') ?? 'the society'}`, badge: who.badge });
+      out.push({ on: r.paidOn, kind: 'REMITTED', title: 'Repaid the federation', text: `${who.name} sent ${formatPaise(r.interestPaid + r.principalPaid)} from ${societyShortName(society) ?? 'the society'}`, badge: who.badge });
     }
   }
   return out.sort((a, b) => compareISO(b.on, a.on) || ORDER[a.kind] - ORDER[b.kind]).slice(0, limit);
 }
 
-/** ANN/BATCH/2026-27/02 reads as ANN/BATCH/02. */
+/** MET/BATCH/2026-27/02 reads as MET/BATCH/02. */
 export function shortRef(pool: Pick<Pool, 'reference'>): string {
   return pool.reference.replace(/\/\d{4}-\d{2}\//, '/');
 }
@@ -137,7 +138,7 @@ export function recentBatches(state: WorldState, limit = 5): BatchRow[] {
     .slice(0, limit)
     .map((pool) => ({
       pool,
-      society: state.societies.find((s) => s.id === pool.societyId)?.name.replace(/ Credit Society$/, '') ?? pool.societyId,
+      society: societyShortName(state.societies.find((s) => s.id === pool.societyId)) ?? pool.societyId,
       members: pool.applicationIds.length,
       status:
         pool.status === 'SUBMITTED' || pool.status === 'UNDER_APEX_REVIEW'

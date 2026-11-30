@@ -1,3 +1,4 @@
+import { societyShortName } from '@/domain/types';
 import { useState } from 'react';
 import type { FederationSocietyRow, FederationTrends } from '@/domain/federation';
 import { formatPaise } from '@/domain/money';
@@ -22,7 +23,6 @@ export function ExposureDonut({ societies }: { societies: readonly FederationSoc
   const circumference = 2 * Math.PI * DONUT.radius;
   const share = (n: number) => (total > 0 ? n / total : 0);
   const pct = (n: number) => `${Math.round(share(n) * 100)}%`;
-  const short = (name: string) => name.replace(/ Credit Society$/, '');
   let offset = 0;
   const slices = societies.map((row, i) => {
     const length = share(row.outstanding) * circumference;
@@ -69,7 +69,7 @@ export function ExposureDonut({ societies }: { societies: readonly FederationSoc
         <div className="g-donut-mid" aria-live="polite">
           {shown ? (
             <>
-              <span>{short(shown.society.name)}</span>
+              <span>{societyShortName(shown.society)}</span>
               <b className="num">{pct(shown.outstanding)}</b>
               <span className="num">{formatPaise(shown.outstanding)}</span>
             </>
@@ -95,7 +95,7 @@ export function ExposureDonut({ societies }: { societies: readonly FederationSoc
           >
             <i className="g-key" style={{ background: SOCIETY_COLOURS[i % SOCIETY_COLOURS.length] }} />
             <span className="min-w-0">
-              <b className="g-strong block truncate">{short(row.society.name)}</b>
+              <b className="g-strong block truncate">{societyShortName(row.society)}</b>
               <span className="g-ref num">
                 <Money paise={row.outstanding} />
               </span>
@@ -107,7 +107,7 @@ export function ExposureDonut({ societies }: { societies: readonly FederationSoc
       {largest && total > 0 ? (
         <p className="g-foot m-0">
           <span>
-            Largest single exposure: <b className="g-strong">{short(largest.society.name)}</b>, {pct(largest.outstanding)} of the book
+            Largest single exposure: <b className="g-strong">{societyShortName(largest.society)}</b>, {pct(largest.outstanding)} of the book
           </span>
         </p>
       ) : null}

@@ -16,7 +16,11 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import type { Role } from '@/domain/types';
 import type { Tier } from './roles';
+
+/** The federation's owners, who for now see only the dashboard. */
+const OWNERS: readonly Role[] = ['GENERAL_MANAGER', 'REGISTRAR'];
 
 export interface NavItem {
   to: string;
@@ -37,6 +41,8 @@ export interface NavGroup {
   federationBook?: true;
   /** Kept out of the menu for now; its pages still open from links. */
   hidden?: true;
+  /** Kept out of these roles' menu for now; the pages still open from links. */
+  hiddenFor?: readonly Role[];
 }
 
 export const NAV: Record<Tier, NavGroup[]> = {
@@ -76,6 +82,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
     },
     {
       label: 'Lending',
+      hiddenFor: OWNERS,
       items: [
         { to: '/apex/requests', label: 'Society requests', icon: Inbox },
         { to: '/apex/societies', label: 'Societies', icon: Building2 },
@@ -85,6 +92,7 @@ export const NAV: Record<Tier, NavGroup[]> = {
       // The federation's own book: members it lends to directly, as their society.
       label: 'Direct members',
       federationBook: true,
+      hiddenFor: OWNERS,
       items: [
         { to: '/members', label: 'Members', icon: Users },
         { to: '/applications', label: 'Applications', icon: FileText },

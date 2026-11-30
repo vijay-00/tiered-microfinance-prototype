@@ -123,7 +123,7 @@ export function JoinPage() {
                       onClick={() => setPicked(c.societyId)}
                     >
                       {c.direct ? <Landmark aria-hidden /> : <Users aria-hidden />}
-                      <b>{c.direct ? 'The federation' : c.name.replace(/ Credit Society$/, '')}</b>
+                      <b>{c.short}</b>
                       <small>{c.direct ? `${c.name}. ${c.place}.` : `${c.name}, ${c.place}`}</small>
                     </button>
                   ))}

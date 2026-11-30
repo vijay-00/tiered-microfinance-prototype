@@ -65,24 +65,24 @@ describe('from a member’s application to the federation’s remittance', () =>
     // The secretary pools it with the other approved applications and submits the pool.
     await viewAs(user, 'Society Secretary');
     await user.click(within(sidebar()).getByRole('link', { name: 'Batches' }));
-    await user.click(await screen.findByRole('link', { name: 'Add to ANN/POOL/2026-27/02' }));
+    await user.click(await screen.findByRole('link', { name: 'Add to MET/POOL/2026-27/02' }));
     const pool = await screen.findByRole('region', { name: 'The batch' });
     await user.click(screen.getByRole('button', { name: 'Select all' }));
     expect(within(pool).getByText('12 of 1–20 members')).toBeInTheDocument();
     await user.click(within(pool).getByRole('button', { name: 'Submit to the federation' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Submit ANN/POOL/2026-27/02?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Submit MET/POOL/2026-27/02?' });
     await user.click(within(confirm).getByRole('button', { name: 'Submit' }));
     expect(await screen.findByText(/Waiting for the federation to take it up/)).toBeInTheDocument();
 
     // The federation reviews the pool and sanctions it in full.
     await viewAs(user, 'Apex Officer');
     await user.click(within(sidebar()).getByRole('link', { name: /^Society requests/ }));
-    await user.click(await screen.findByRole('link', { name: 'ANN/POOL/2026-27/02' }));
+    await user.click(await screen.findByRole('link', { name: 'MET/POOL/2026-27/02' }));
     await user.click(await screen.findByRole('button', { name: 'Begin review' }));
     const terms = await screen.findByRole('region', { name: 'Terms' });
     await user.click(within(terms).getByRole('button', { name: /^Sanction ₹7,50,000$/ }));
     // No pop-up: the page says it, and the apex officer has nothing more to do.
-    expect(await screen.findByRole('heading', { name: 'Sanctioned as PACF/SAN/2026-27/022' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sanctioned as TNCHF/SAN/2026-27/022' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // A pop-up tells the member the funding is approved; it waits to be paid out.
@@ -99,7 +99,7 @@ describe('from a member’s application to the federation’s remittance', () =>
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/tranches\/trn_/));
     // The sidebar marks the facility waiting to be drawn.
     expect(within(sidebar()).getByRole('link', { name: /^Funding\s*1/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'PACF/SAN/2026-27/022' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'TNCHF/SAN/2026-27/022' })).toBeInTheDocument();
     const waiting = await screen.findByRole('region', { name: 'Awaiting disbursement' });
     await user.click(within(waiting).getByRole('button', { name: 'Draw down and disburse' }));
     const disburse = await screen.findByRole('dialog', { name: 'Draw down and disburse' });
@@ -135,14 +135,14 @@ describe('from a member’s application to the federation’s remittance', () =>
     // The secretary remits the federation's share of those instalments.
     await viewAs(user, 'Society Secretary');
     await act(() => router.navigate('/tranches'));
-    await user.click(await screen.findByRole('link', { name: 'PACF/SAN/2026-27/022' }));
+    await user.click(await screen.findByRole('link', { name: 'TNCHF/SAN/2026-27/022' }));
     const next = await screen.findByRole('region', { name: 'Next remittance' });
     expect(within(next).getByText(/Members have paid in enough to cover it/)).toBeInTheDocument();
     await user.click(within(next).getByRole('button', { name: 'Record remittance' }));
     const remit = await screen.findByRole('dialog', { name: 'Remit to the federation' });
     await user.click(within(remit).getByRole('button', { name: /^Remit ₹/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    const tranche = Object.values(world().tranches).find((t) => t.tranche.sanctionRef === 'PACF/SAN/2026-27/022')!;
+    const tranche = Object.values(world().tranches).find((t) => t.tranche.sanctionRef === 'TNCHF/SAN/2026-27/022')!;
     expect(tranche.remittances).toHaveLength(1);
     expect(tranche.remittances[0]!.dueOn).toBe(firstDue);
 
@@ -234,7 +234,7 @@ describe('pop-ups when the federation decides a batch', () => {
     const sanctioned = Math.round(pool.requestedAmount * 0.8);
     expect(
       store.getState().dispatch({
-        type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: pool.id, sanctionRef: 'PACF/SAN/TEST/01',
+        type: 'TRANCHE_SANCTIONED', on, trancheId: 'trn_90', poolId: pool.id, sanctionRef: 'TNCHF/SAN/TEST/01',
         sanctionedAmount: sanctioned, wholesaleRateBps: 950, tenureMonths: 24, remarks: '', recordedBy: 'usr_apex',
       }),
     ).toEqual({ ok: true });
