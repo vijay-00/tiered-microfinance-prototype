@@ -41,7 +41,7 @@ export function ApexDashboardPage() {
   const { data: batches } = useQuery(`apex-batches:${at}`, () => repositories.apex.getBatches(area));
   const { data: map } = useQuery(`apex-map:${version}`, () => repositories.apex.getMap());
   const picked = area.societyId ? map?.pins.find((p) => p.societyId === area.societyId && (!area.district || p.district === area.district)) : undefined;
-  const showing = picked ? picked.short : area.district ? `${area.district} district` : undefined;
+  const showing = picked ? picked.short : area.district ? `${area.district} district` : area.region ? `${area.region} region` : undefined;
 
   return (
     <>

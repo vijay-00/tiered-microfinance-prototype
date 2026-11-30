@@ -404,43 +404,86 @@ export function AgeingCard({ data, className = 'g-s4' }: { data: NetworkAnalytic
   );
 }
 
-/** From applying to being paid out, this year, each step opening its applications. */
+/**
+ * From applying to being paid out, this year, as rings: one ring a step, its
+ * arc the share of the year's applications that reached it, the share paid
+ * out in the middle. Each ring and each line of the key opens the
+ * applications behind it.
+ */
+const RINGS = [74, 60, 46, 32];
 export function FunnelCard({ data, className = 'g-s5' }: { data: NetworkAnalytics; className?: string }) {
   const [at, setAt] = useState<number | undefined>(undefined);
   const drill = useDrill();
   const steps = [
-    { step: 'Applied', key: 'APPLIED', n: data.funnel.applied, color: '#7c3aed' },
-    { step: 'Visited by the field officer', key: 'VISITED', n: data.funnel.visited, color: '#6d4ee0' },
-    { step: 'Approved', key: 'APPROVED', n: data.funnel.approved, color: '#3b82f6' },
-    { step: 'Paid out', key: 'PAID_OUT', n: data.funnel.paidOut, color: '#2f4fd0' },
+    { step: 'Applied', short: 'Applied', key: 'APPLIED', n: data.funnel.applied, color: '#8b7cf0' },
+    { step: 'Visited by the field officer', short: 'Visited', key: 'VISITED', n: data.funnel.visited, color: '#6d4ee0' },
+    { step: 'Approved', short: 'Approved', key: 'APPROVED', n: data.funnel.approved, color: '#3b82f6' },
+    { step: 'Paid out', short: 'Paid out', key: 'PAID_OUT', n: data.funnel.paidOut, color: '#1e40af' },
   ] as const;
+  const applied = data.funnel.applied;
+  const share = (n: number) => (applied ? n / applied : 0);
+  const shown = at ?? 3;
+  const open = (i: number) => drill({ kind: 'FUNNEL', step: steps[i]!.key, label: steps[i]!.step });
+  const handlers = (i: number) => ({
+    onMouseEnter: () => setAt(i),
+    onFocus: () => setAt(i),
+    onBlur: () => setAt(undefined),
+    onClick: () => open(i),
+  });
   return (
     <section className={`g-card ${className}`} aria-label="From application to payout">
       <span className="g-lbl">From application to payout · this year</span>
-      <div role="group" aria-label="Applications at each step" className={at !== undefined ? 'g-dim' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 }} onMouseLeave={() => setAt(undefined)}>
-        {steps.map((s, i) => {
-          const share = data.funnel.applied ? s.n / data.funnel.applied : 0;
-          const on = at === i;
-          return (
-            <button
-              key={s.step}
-              type="button"
-              className={`g-pick${on ? ' on' : ''}`}
-              aria-label={`${s.step}: ${plural(s.n, 'application')}. Show what is behind it`}
-              onMouseEnter={() => setAt(i)}
-              onFocus={() => setAt(i)}
-              onBlur={() => setAt(undefined)}
-              onClick={() => drill({ kind: 'FUNNEL', step: s.key, label: s.step })}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '4px 0' }}
-            >
-              <span style={{ width: 150, flexShrink: 0, fontSize: 15 }}>{s.step}</span>
-              <span style={{ flex: 1, height: 34, borderRadius: 10, background: 'var(--g-subtle)', overflow: 'hidden' }}>
-                <span style={{ display: 'flex', alignItems: 'center', height: '100%', width: `${Math.max(share * 100, s.n ? 8 : 0)}%`, background: s.color, color: '#ffffff', fontWeight: 800, paddingLeft: 10, boxSizing: 'border-box' }}>{s.n || ''}</span>
-              </span>
-              <span className="num" style={{ width: 52, textAlign: 'right', fontWeight: 700 }}>{data.funnel.applied ? percent(share) : '–'}</span>
-            </button>
-          );
-        })}
+      <div className="g-rings" onMouseLeave={() => setAt(undefined)}>
+        <svg viewBox="0 0 170 170" className="g-rings-svg" role="group" aria-label="Each step as a share of this year's applications">
+          {steps.map((s, i) => {
+            const r = RINGS[i]!;
+            const c = 2 * Math.PI * r;
+            const on = at === i;
+            const dim = at !== undefined && !on;
+            return (
+              <g
+                key={s.key}
+                className="g-pick"
+                role="button"
+                tabIndex={0}
+                aria-label={`${s.step}: ${plural(s.n, 'application')}, ${applied ? percent(share(s.n)) : 'none yet'}. Show what is behind it`}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ' ? (e.preventDefault(), open(i)) : undefined)}
+                {...handlers(i)}
+                style={{ opacity: dim ? 0.35 : 1, transition: 'opacity .15s' }}
+              >
+                <circle cx="85" cy="85" r={r} fill="none" stroke="#f1eef9" strokeWidth={on ? 13 : 10} />
+                {s.n > 0 ? (
+                  <circle
+                    cx="85"
+                    cy="85"
+                    r={r}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={on ? 13 : 10}
+                    strokeLinecap="round"
+                    strokeDasharray={`${Math.max(0.001, share(s.n)) * c} ${c}`}
+                    transform="rotate(-90 85 85)"
+                    style={{ transition: 'stroke-width .15s' }}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+          <text x="85" y="84" textAnchor="middle" className="g-rings-mid">{applied ? percent(share(steps[shown]!.n)) : '–'}</text>
+          <text x="85" y="100" textAnchor="middle" className="g-rings-sub">{steps[shown]!.short.toLowerCase()}</text>
+        </svg>
+        <ul className="g-rings-key">
+          {steps.map((s, i) => (
+            <li key={s.key}>
+              <button type="button" className={`g-pick${at === i ? ' on' : ''}`} aria-label={`${s.step}: ${plural(s.n, 'application')}. Show what is behind it`} {...handlers(i)} onMouseLeave={() => setAt(undefined)}>
+                <i style={{ background: s.color }} />
+                <span>{s.short}</span>
+                <b className="num">{s.n}</b>
+                <em className="num">{applied ? percent(share(s.n)) : '–'}</em>
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="g-foot">
         <span>{plural(data.funnel.rejected, 'application')} turned down</span>

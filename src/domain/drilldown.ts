@@ -34,14 +34,16 @@ export type DrillQuery =
   | { readonly kind: 'PAID_OUT'; readonly from: ISODate; readonly to: ISODate; readonly label: string }
   /** Every running loan, and what its member still owes. */
   | { readonly kind: 'OWED'; readonly label: string; readonly minDaysLate?: number }
+  /** The members, by name, with what each owes; or only those borrowing. */
+  | { readonly kind: 'MEMBERS'; readonly label: string; readonly borrowing?: boolean }
   /** Each society's credit limit, and how much of it is sanctioned. */
   | { readonly kind: 'LIMITS' }
   /** The funds the federation set aside to lend to its own members. */
   | { readonly kind: 'FUNDS' }
   /** One society's interest in from members and out to the federation, in a span. */
   | { readonly kind: 'INTEREST'; readonly societyId: ID; readonly from: ISODate; readonly to: ISODate; readonly label: string }
-  /** Instalments that fell due in a span, and what was paid against them. */
-  | { readonly kind: 'COLLECTION'; readonly from: ISODate; readonly to: ISODate; readonly label: string }
+  /** Instalments that fell due in a span, and what was paid against them; network-wide, or for one society. */
+  | { readonly kind: 'COLLECTION'; readonly from: ISODate; readonly to: ISODate; readonly label: string; readonly societyId?: ID }
   /** Loans owed, by who lent them. */
   | { readonly kind: 'LENDER'; readonly lender: 'SOCIETY' | 'FEDERATION' }
   /** Loans owed, of one kind. */
@@ -244,6 +246,49 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
         sections: [loanSection('Loans', picked, kindLabel)],
       };
     }
+    case 'MEMBERS': {
+      const grace = state.policy.graceDays;
+      const rows = state.members
+        .filter((m) => m.status === 'ACTIVE')
+        .map((m) => {
+          const theirs = active.filter((l) => l.loan.memberId === m.id).map((l) => ({ l, pos: positionOf(state, l.loan.id) }));
+          const owed = sum(theirs.map((x) => x.pos.principalOutstanding));
+          const late = Math.max(0, ...theirs.map((x) => x.pos.daysPastDue));
+          return { m, theirs, owed, late };
+        })
+        .filter((x) => !q.borrowing || x.theirs.length > 0)
+        .sort((a, b) => b.owed - a.owed || a.m.name.localeCompare(b.m.name));
+      const borrowing = rows.filter((x) => x.theirs.length > 0);
+      return {
+        title: q.label,
+        sub: q.borrowing ? 'The members with a loan running, and what each owes' : 'Every member on the register, and what each owes',
+        figures: [
+          { label: 'Members', value: String(rows.length) },
+          { label: 'Borrowing', value: String(borrowing.length) },
+          { label: 'Owed', value: formatPaise(sum(rows.map((x) => x.owed))) },
+          { label: 'Share capital', value: formatPaise(sum(rows.map((x) => x.m.shareCapital))) },
+        ],
+        sections: [
+          {
+            title: 'Members',
+            columns: [{ label: 'Member' }, { label: 'Number' }, { label: 'Village' }, { label: 'Society' }, { label: 'Owed', right: true }, { label: 'Standing' }],
+            rows: rows.map(({ m, theirs, owed, late }) => ({
+              cells: [
+                m.name,
+                m.membershipNo,
+                m.village,
+                lenderOf(m.societyId),
+                theirs.length ? formatPaise(owed) : '–',
+                theirs.length === 0 ? 'Not borrowing' : late > grace ? `${late} days late` : late > 0 ? `${late} days late, in grace` : 'On time',
+              ],
+              href: theirs[0] ? `/loans/${theirs[0].l.loan.id}` : undefined,
+            })),
+            empty: 'No member here yet.',
+            total: rows.length ? `${rows.length} ${rows.length === 1 ? 'member' : 'members'} · ${formatPaise(sum(rows.map((x) => x.owed)))} owed` : undefined,
+          },
+        ],
+      };
+    }
     case 'LIMITS': {
       const rows = federationHome(state).societies;
       const limit = sum(rows.map((r) => r.society.creditLimit));
@@ -324,7 +369,9 @@ export function drill(state: WorldState, q: DrillQuery): Drill {
       };
     }
     case 'COLLECTION': {
-      const dues = state.societies.flatMap((s) => collectionDues(state, s.id, { from: q.from, to: q.to }).map((d) => ({ d, s })));
+      const dues = state.societies
+        .filter((s) => !q.societyId || s.id === q.societyId)
+        .flatMap((s) => collectionDues(state, s.id, { from: q.from, to: q.to }).map((d) => ({ d, s })));
       const due = sum(dues.map((x) => x.d.instalment));
       const paid = sum(dues.map((x) => Math.min(x.d.paid, x.d.instalment)));
       return {

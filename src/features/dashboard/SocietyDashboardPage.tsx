@@ -16,7 +16,7 @@ import { tAccountHref, traceHref } from '@/lib/ledgerLinks';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
 import { selectCurrentUser } from '@/store/selectors';
-import { useDrill } from '@/features/apex/drill';
+import { DrillTarget, useDrill } from '@/features/apex/drill';
 
 /**
  * The society's position at a glance, laid out like the reference: the four
@@ -49,7 +49,7 @@ export function SocietyDashboardPage() {
         <LoadingTiles count={8} className="sm:grid-cols-2 xl:grid-cols-4" />
       ) : (
         <div aria-busy={loading} className={cn('g-dash g-home', loading && 'opacity-80 transition-opacity')}>
-          <Books data={data} />
+          <Books data={data} societyId={societyId} />
           <NextRemittance data={data} />
           <Income data={data} societyId={societyId} />
           <Ageing data={data} societyId={societyId} />
@@ -61,17 +61,23 @@ export function SocietyDashboardPage() {
   );
 }
 
-function Books({ data }: { data: SocietyDashboard }) {
-  const { books, summary } = data;
-  const tiles = [
+/**
+ * The society's four headline figures: what members owe it and what it owes
+ * the federation, from the books; then what came in this month and what is
+ * overdue now. Each opens what lies behind it.
+ */
+function Books({ data, societyId }: { data: SocietyDashboard; societyId: string }) {
+  const { books, summary, collections } = data;
+  const balances = [
     { label: 'Loans outstanding', figure: books.loansOutstanding, tone: 'purple', icon: <HandCoins aria-hidden /> },
     { label: 'Owed to the federation', figure: books.federationPayable, tone: 'blue', icon: <Landmark aria-hidden /> },
-    { label: summary.liquidityBreach ? 'Cash and bank, below zero' : 'Cash and bank', figure: books.cash, tone: 'coral', icon: <Wallet aria-hidden /> },
-    { label: 'Advances held for members', figure: books.advancesHeld, tone: 'orange', icon: <PiggyBank aria-hidden /> },
   ];
+  const month = collections ? monthLabel(collections.from) : 'this month';
+  const collected = collections?.received.value ?? 0;
+  const late = summary.overdue;
   return (
     <div className="g-tiles g-s12">
-      {tiles.map((t) => (
+      {balances.map((t) => (
         <Link key={t.label} to={traceHref(t.figure.trace)} className={`g-tile ${t.tone}`} title="The journal lines behind this balance">
           <span className="g-tile-icon">{t.icon}</span>
           <div className="g-tile-text">
@@ -80,6 +86,35 @@ function Books({ data }: { data: SocietyDashboard }) {
           </div>
         </Link>
       ))}
+      <DrillTarget
+        className="g-tile green"
+        label={`Collected, ${month}: ${formatPaise(collected)}`}
+        query={
+          collections
+            ? { kind: 'COLLECTION', societyId, from: collections.from, to: collections.to, label: `Collected, ${month}` }
+            : { kind: 'COLLECTION', societyId, from: data.summary.asOf, to: data.summary.asOf, label: 'Collected this month' }
+        }
+      >
+        <span className="g-tile-icon"><PiggyBank aria-hidden /></span>
+        <div className="g-tile-text">
+          <p>
+            Collected, {month}
+            {collections?.rate !== undefined ? ` · ${percent(collections.rate)} of what fell due` : ''}
+          </p>
+          <p className="num">{formatPaise(collected)}</p>
+        </div>
+      </DrillTarget>
+      <DrillTarget
+        className="g-tile coral"
+        label={`Overdue now: ${formatPaise(late.amount)} on ${plural(late.count, 'loan')}`}
+        query={{ kind: 'AGE', min: 1, max: null, societyId, label: 'Overdue now' }}
+      >
+        <span className="g-tile-icon"><Wallet aria-hidden /></span>
+        <div className="g-tile-text">
+          <p>Overdue now · {plural(late.count, 'loan')}</p>
+          <p className="num">{formatPaise(late.amount)}</p>
+        </div>
+      </DrillTarget>
     </div>
   );
 }

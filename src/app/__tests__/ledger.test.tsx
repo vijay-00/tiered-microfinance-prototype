@@ -16,8 +16,6 @@ describe('the dashboard, traced to the journal', () => {
     const labels = [
       'Loans outstanding',
       'Owed to the federation',
-      'Cash and bank',
-      'Advances held for members',
       'Net interest, this month',
       'Net interest income, this year',
       'Penal interest and fees, this year',
@@ -33,6 +31,22 @@ describe('the dashboard, traced to the journal', () => {
       }
       await act(() => router.navigate('/dashboard'));
     }
+  });
+
+  it('opens what came in this month, and what is overdue now, from their tiles', async () => {
+    const { user } = renderApp('/dashboard');
+    await user.click(await screen.findByRole('button', { name: /^Collected, .*: ₹[\d,]+\. Show what is behind it$/ }));
+    let window = await screen.findByRole('dialog');
+    const instalments = await within(window).findByRole('region', { name: 'Instalments' });
+    // Only this society's members.
+    const lenders = within(instalments).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[2]!.textContent);
+    expect(lenders.length).toBeGreaterThan(0);
+    expect(new Set(lenders)).toEqual(new Set(['Metro Society']));
+    await user.click(within(window).getByRole('button', { name: 'Close' }));
+
+    await user.click(screen.getByRole('button', { name: /^Overdue now: ₹[\d,]+ on \d+ loans?\. Show what is behind it$/ }));
+    window = await screen.findByRole('dialog');
+    expect(await within(window).findByRole('heading', { name: 'Overdue now' })).toBeInTheDocument();
   });
 
   it('reaches a loan’s lines from an ageing bucket in two clicks', async () => {

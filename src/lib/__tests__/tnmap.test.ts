@@ -3,7 +3,7 @@ import { loadScenarioA } from '@/data/seed';
 import { networkAnalytics } from '@/domain/analytics';
 import { replay, createWorld } from '@/domain/world';
 import { createAppStore } from '@/store/appStore';
-import { DISTRICTS, areaPick, districtAt, memberDistrict, project, regionMap, worldIn } from '../tnmap';
+import { DISTRICTS, REGIONS, areaPick, districtAt, memberDistrict, project, regionMap, regionOf, worldIn } from '../tnmap';
 
 /**
  * The federation's map: Tamil Nadu's districts, where each society and each
@@ -25,6 +25,16 @@ describe('the Tamil Nadu map', () => {
     }
     // Every district can be drawn and labelled.
     expect(DISTRICTS.every((d) => d.path.startsWith('M') && d.box.w > 0 && d.box.h > 0)).toBe(true);
+  });
+
+  it('groups every district into exactly one of the eleven regions', () => {
+    expect(REGIONS).toHaveLength(11);
+    const listed = REGIONS.flatMap((r) => r.districts);
+    expect([...listed].sort()).toEqual(DISTRICTS.map((d) => d.name).sort());
+    expect(new Set(REGIONS.map((r) => r.color)).size).toBe(11);
+    expect(regionOf('Kanniyakumari')).toBe('Tirunelveli');
+    expect(regionOf('The Nilgiris')).toBe('Coimbatore');
+    expect(regionOf('Nagapattinam')).toBe('Thanjavur');
   });
 
   it('puts real places in the right district', () => {
@@ -60,6 +70,10 @@ describe('the Tamil Nadu map', () => {
     expect(thanjavur.members.every((m) => m.societyId === 'soc_2')).toBe(true);
     // A society picked within its district is the same as the district, here.
     expect(networkAnalytics(worldIn(world, { district: 'Thanjavur', societyId: 'soc_2' })).headline).toEqual(networkAnalytics(thanjavur).headline);
+    // A region is its districts together.
+    const madurai = networkAnalytics(worldIn(world, { region: 'Madurai' })).headline;
+    expect(madurai.outstanding).toBe(networkAnalytics(worldIn(world, { district: 'Dindigul' })).headline.outstanding);
+    expect(networkAnalytics(worldIn(world, { region: 'Coimbatore' })).headline.outstanding).toBe(0);
     // Nothing picked: the whole network.
     expect(areaPick(world, {})).toBeUndefined();
     expect(worldIn(world, {})).toBe(world);
@@ -76,6 +90,8 @@ describe('the Tamil Nadu map', () => {
     expect(map.total.owed).toBe(networkAnalytics(world).headline.outstanding);
     expect(Object.values(map.districts).reduce((t, d) => t + d.owed, 0)).toBe(map.total.owed);
     expect(map.districts.Thanjavur).toMatchObject({ pins: 1, owed: networkAnalytics(worldIn(world, { district: 'Thanjavur' })).headline.outstanding });
+    expect(Object.keys(map.regions).sort()).toEqual(['Chennai', 'Madurai', 'Thanjavur']);
+    expect(Object.values(map.regions).reduce((t, r) => t + r.owed, 0)).toBe(map.total.owed);
   });
 
   it('pins the federation’s own members in each district they live in, apart from its societies', () => {

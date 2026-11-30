@@ -1,17 +1,33 @@
 import { ChevronRight, Landmark, MapPin, Users, X } from 'lucide-react';
+import type { DrillQuery } from '@/domain/drilldown';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { formatPaise } from '@/domain/money';
 import { plural } from '@/lib/format';
 import { percent } from '@/lib/labels';
-import { DISTRICTS, MAP_HEIGHT, MAP_WIDTH, districtShape, type Area, type MapPin as Pin, type PlaceFigures, type RegionMap } from '@/lib/tnmap';
+import { useAppStore } from '@/store/context';
+import { DrillTarget } from './drill';
+import {
+  DISTRICTS,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  REGION_SHAPES,
+  districtShape,
+  regionOf,
+  regionShape,
+  type Area,
+  type MapPin as Pin,
+  type PlaceFigures,
+  type RegionMap,
+} from '@/lib/tnmap';
 
 /**
- * Tamil Nadu, district by district, for the federation's dashboard. It opens
- * on the whole state, each district shaded by what is owed there (or how much
- * of it is at risk, or how many members live there). Touch a district and the
- * map zooms into it, its societies standing as pins, and the dashboard below
- * shows that district alone; touch a society and it shows that society alone.
- * The path above the map steps back out.
+ * Tamil Nadu for the federation's dashboard, from the whole state down to one
+ * society. It opens on the state's eleven regions, each in its own colour.
+ * Touch a region and the map zooms into it, its districts shaded by what is
+ * owed there (or how much of it is at risk, or how many members live there);
+ * touch a district and it zooms again, its societies standing as pins; touch
+ * a society and the dashboard shows that society alone. At every step the
+ * dashboard below shows only what is picked, and the path above steps back.
  */
 
 type Metric = 'OWED' | 'RISK' | 'MEMBERS';
@@ -20,18 +36,18 @@ const METRICS: Record<Metric, { name: string; of: (f: PlaceFigures) => number; s
   RISK: { name: 'At risk', of: (f) => (f.owed > 0 ? f.atRisk / f.owed : 0), show: (f) => percent(f.owed > 0 ? f.atRisk / f.owed : 0, 1) },
   MEMBERS: { name: 'Members', of: (f) => f.members, show: (f) => String(f.members) },
 };
+const NOTHING: PlaceFigures = { members: 0, borrowers: 0, loans: 0, owed: 0, atRisk: 0 };
 
 type Box = readonly [number, number, number, number];
 const WHOLE: Box = [-20, -20, MAP_WIDTH + 40, MAP_HEIGHT + 40];
 
-/** A district's box with room around it, never so small that a city fills the map. */
-function around(name: string | undefined): Box {
-  const d = districtShape(name);
-  if (!d) return WHOLE;
-  const size = Math.max(d.box.w, d.box.h, 150);
-  const pad = size * 0.28;
-  const cx = d.box.x + d.box.w / 2;
-  const cy = d.box.y + d.box.h / 2;
+/** A region's or district's box with room around it, never so small that a city fills the map. */
+function around(box: { x: number; y: number; w: number; h: number } | undefined, least: number): Box {
+  if (!box) return WHOLE;
+  const size = Math.max(box.w, box.h, least);
+  const pad = size * 0.2;
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
   return [cx - size / 2 - pad, cy - size / 2 - pad, size + 2 * pad, size + 2 * pad];
 }
 
@@ -80,24 +96,35 @@ function useSize(): [React.RefObject<HTMLDivElement>, { w: number; h: number }] 
   return [ref, size];
 }
 
-const LOW = [236, 231, 253];
-const HIGH = [75, 47, 196];
-function shade(t: number): string {
-  const k = Math.max(0, Math.min(1, t)) ** 0.6;
-  return `rgb(${LOW.map((l, i) => Math.round(l + (HIGH[i]! - l) * k)).join(',')})`;
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+/** A region's colour, from a faint tint (little) to the colour itself (most). */
+function tint(color: string, t: number): string {
+  const k = 0.14 + 0.86 * Math.max(0, Math.min(1, t)) ** 0.6;
+  return `rgb(${hex(color).map((c) => Math.round(255 + (c - 255) * k)).join(',')})`;
 }
-const EMPTY = '#e6e2f1';
-const SOCIETY = '#6d4ee0';
+/** Where a region name moves on the whole-state map, in pixels, so small neighbours do not overlap. */
+const NUDGE: Record<string, readonly [number, number]> = { Chennai: [34, -26], Chengalpattu: [74, 12] };
+const FADED = '#e6e2f1';
+const SOCIETY = '#3c2a87';
 const DIRECT = '#f08a24';
 
-type Hover = { kind: 'district'; name: string } | { kind: 'pin'; key: string } | undefined;
+type Level = 'STATE' | 'REGION' | 'DISTRICT' | 'SOCIETY';
+type Hover = { kind: 'region'; name: string } | { kind: 'district'; name: string } | { kind: 'pin'; key: string } | undefined;
 
 export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area; onArea: (next: Area) => void }) {
   const [metric, setMetric] = useState<Metric>(map.total.owed > 0 ? 'OWED' : 'MEMBERS');
   const [hover, setHover] = useState<Hover>(undefined);
   const [ref, size] = useSize();
-  const box = useEasedBox(useMemo(() => around(area.district), [area.district]));
   const m = METRICS[metric];
+
+  const region = regionShape(area.region ?? regionOf(area.district));
+  const picked = area.societyId ? map.pins.find((p) => p.societyId === area.societyId && (!area.district || p.district === area.district)) : undefined;
+  const level: Level = picked ? 'SOCIETY' : area.district ? 'DISTRICT' : region ? 'REGION' : 'STATE';
+  const target = useMemo(
+    () => (area.district ? around(districtShape(area.district)?.box, 150) : region ? around(region.box, 260) : WHOLE),
+    [area.district, region],
+  );
+  const box = useEasedBox(target);
 
   // How the viewBox lands in the card ("meet"): its scale and the margins around it.
   const scale = Math.min(size.w / box[2], size.h / box[3]);
@@ -106,31 +133,29 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
   const upp = 1 / scale;
   const toScreen = (x: number, y: number) => [offX + (x - box[0]) * scale, offY + (y - box[1]) * scale] as const;
 
-  const values = DISTRICTS.map((d) => (map.districts[d.name] ? m.of(map.districts[d.name]!) : 0));
-  const top = Math.max(...values, metric === 'RISK' ? 0.15 : 1);
-  const zoomed = !!area.district;
-  const picked = area.societyId ? map.pins.find((p) => p.societyId === area.societyId && (!area.district || p.district === area.district)) : undefined;
+  // Shading within a region: each district against the busiest in that region.
+  const top = (names: readonly string[]) => Math.max(...names.map((n) => (map.districts[n] ? m.of(map.districts[n]!) : 0)), metric === 'RISK' ? 0.15 : 1);
+  const regionTop = region ? top(region.districts.map((d) => d.name)) : 1;
 
   // Pins sit round their district's middle, a fixed distance apart on screen.
   const pinsAt = useMemo(() => {
     const out = new Map<string, readonly [number, number]>();
     const byDistrict = new Map<string, Pin[]>();
     for (const p of map.pins) byDistrict.set(p.district, [...(byDistrict.get(p.district) ?? []), p]);
-    for (const [district, pins] of byDistrict) {
-      const c = districtShape(district)?.centre ?? [MAP_WIDTH / 2, MAP_HEIGHT / 2];
+    for (const pins of byDistrict.values()) {
       pins.forEach((p, i) => {
         const angle = (i / pins.length) * Math.PI * 2 - Math.PI / 2;
         const r = pins.length === 1 ? 0 : 1;
-        out.set(p.key, [c[0] + Math.cos(angle) * r, c[1] + Math.sin(angle) * r]);
+        out.set(p.key, [Math.cos(angle) * r, Math.sin(angle) * r]);
       });
     }
     return out;
   }, [map.pins]);
-  const spread = (zoomed ? 34 : 12) * upp;
+  const spread = (level === 'STATE' ? 10 : level === 'REGION' ? 16 : 34) * upp;
   const pinXY = (p: Pin) => {
-    const at = pinsAt.get(p.key)!;
-    const c = districtShape(p.district)?.centre ?? at;
-    return [c[0] + (at[0] - c[0]) * spread, c[1] + (at[1] - c[1]) * spread] as const;
+    const c = districtShape(p.district)?.centre ?? [MAP_WIDTH / 2, MAP_HEIGHT / 2];
+    const at = pinsAt.get(p.key) ?? [0, 0];
+    return [c[0] + at[0] * spread, c[1] + at[1] * spread] as const;
   };
 
   const choose = (next: Area) => {
@@ -143,28 +168,60 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
       go();
     }
   };
-  const back = () => choose(area.societyId ? { district: area.district } : {});
+  const back = () =>
+    choose(
+      level === 'SOCIETY' ? { region: region?.name, district: area.district } : level === 'DISTRICT' ? { region: region?.name } : {},
+    );
+  /** Clicking a district: at the state, its region; inside a region, the district. */
+  const clickDistrict = (name: string) => {
+    const its = regionOf(name);
+    if (level === 'STATE' || its !== region?.name) choose({ region: its });
+    else choose({ region: its, district: name });
+  };
 
-  const hovered = hover?.kind === 'district' ? districtShape(hover.name) : undefined;
+  const hoveredRegion = hover?.kind === 'region' ? regionShape(hover.name) : undefined;
+  const hoveredDistrict = hover?.kind === 'district' ? districtShape(hover.name) : undefined;
   const hoveredPin = hover?.kind === 'pin' ? map.pins.find((p) => p.key === hover.key) : undefined;
-  const tipAt = hovered ? toScreen(hovered.centre[0], hovered.centre[1]) : hoveredPin ? toScreen(...pinXY(hoveredPin)) : undefined;
+  const tipAt = hoveredRegion
+    ? toScreen(...hoveredRegion.centre)
+    : hoveredDistrict
+      ? toScreen(...hoveredDistrict.centre)
+      : hoveredPin
+        ? toScreen(...pinXY(hoveredPin))
+        : undefined;
 
-  const here = picked?.figures ?? (area.district ? map.districts[area.district] : map.total) ?? { members: 0, borrowers: 0, loans: 0, owed: 0, atRisk: 0 };
+  const here =
+    (picked?.figures ?? (area.district ? map.districts[area.district] : region ? map.regions[region.name] : map.total)) ?? NOTHING;
   const inDistrict = map.pins.filter((p) => p.district === area.district);
-  const ranked = Object.entries(map.districts).sort((a, b) => m.of(b[1]) - m.of(a[1]) || a[0].localeCompare(b[0]));
+  const graceDays = useAppStore((s) => s.world.policy.graceDays);
+  const placeName = picked ? picked.short : area.district ?? (region ? `${region.name} region` : 'Tamil Nadu');
+  const rankedRegions = [...REGION_SHAPES].sort((a, b) => m.of(map.regions[b.name] ?? NOTHING) - m.of(map.regions[a.name] ?? NOTHING) || a.name.localeCompare(b.name));
+  const regionDistricts = region ? [...region.districts].sort((a, b) => m.of(map.districts[b.name] ?? NOTHING) - m.of(map.districts[a.name] ?? NOTHING) || a.name.localeCompare(b.name)) : [];
+  // The state shows regions only; a region shows where its societies are; a district lets one be picked.
+  const showPins = map.pins.filter((p) => (level === 'STATE' ? false : area.district ? p.district === area.district : regionOf(p.district) === region?.name));
+  const pickable = level === 'DISTRICT' || level === 'SOCIETY';
 
   return (
     <section className="g-card g-s12 g-tnmap" aria-label="Tamil Nadu map">
       <div className="g-tnmap-bar">
         <nav aria-label="Map area" className="g-tnmap-path">
           <MapPin aria-hidden />
-          <button type="button" className={!zoomed && !area.societyId ? 'on' : undefined} onClick={() => choose({})}>
+          <button type="button" className={level === 'STATE' ? 'on' : undefined} onClick={() => choose({})}>
             Tamil Nadu
           </button>
+          {region ? (
+            <>
+              <ChevronRight aria-hidden />
+              <button type="button" className={level === 'REGION' ? 'on' : undefined} onClick={() => choose({ region: region.name })}>
+                <i className="g-tnmap-dot" style={{ background: region.color }} aria-hidden />
+                {region.name} region
+              </button>
+            </>
+          ) : null}
           {area.district ? (
             <>
               <ChevronRight aria-hidden />
-              <button type="button" className={!area.societyId ? 'on' : undefined} onClick={() => choose({ district: area.district })}>
+              <button type="button" className={level === 'DISTRICT' ? 'on' : undefined} onClick={() => choose({ region: region?.name, district: area.district })}>
                 {area.district}
               </button>
             </>
@@ -172,12 +229,10 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
           {picked ? (
             <>
               <ChevronRight aria-hidden />
-              <button type="button" className="on" onClick={() => undefined} aria-current="page">
-                {picked.short}
-              </button>
+              <span className="g-tnmap-here" aria-current="page">{picked.short}</span>
             </>
           ) : null}
-          {zoomed || area.societyId ? (
+          {level !== 'STATE' ? (
             <button type="button" className="g-tnmap-clear" onClick={() => choose({})} aria-label="Show all of Tamil Nadu">
               <X aria-hidden />
             </button>
@@ -197,7 +252,7 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
           ref={ref}
           className="g-tnmap-map"
           onMouseLeave={() => setHover(undefined)}
-          onKeyDown={(e) => (e.key === 'Escape' && (zoomed || area.societyId) ? back() : undefined)}
+          onKeyDown={(e) => (e.key === 'Escape' && level !== 'STATE' ? back() : undefined)}
         >
           <svg
             viewBox={box.join(' ')}
@@ -205,91 +260,149 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
             width="100%"
             height="100%"
             role="group"
-            aria-label={zoomed ? `${area.district} district, with its societies` : 'Tamil Nadu by district'}
+            aria-label={level === 'STATE' ? 'Tamil Nadu by region' : area.district ? `${area.district} district, with its societies` : `${region?.name} region, by district`}
           >
-            <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="transparent" onClick={zoomed ? back : undefined} />
-            {DISTRICTS.map((d, i) => {
+            <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="transparent" onClick={level !== 'STATE' ? back : undefined} />
+            {DISTRICTS.map((d) => {
+              const its = regionShape(regionOf(d.name));
+              const color = its?.color ?? '#9ca3af';
               const data = map.districts[d.name];
-              const on = hover?.kind === 'district' && hover.name === d.name;
+              const inRegion = its?.name === region?.name;
               const mine = area.district === d.name;
+              let fill: string;
+              let opacity = 1;
+              let stroke = '#ffffff';
+              let width = 1;
+              if (level === 'STATE') {
+                // Soft colours, so the region names stand out; the region under the pointer comes up stronger.
+                const on = hover?.kind === 'region' && hover.name === its?.name;
+                fill = tint(color, on ? 0.62 : 0.3);
+                stroke = fill;
+                width = 0.8;
+              } else if (!inRegion) {
+                fill = FADED;
+                opacity = 0.55;
+              } else {
+                fill = tint(color, data ? m.of(data) / regionTop : 0);
+                if (area.district && !mine) opacity = 0.45;
+                const on = hover?.kind === 'district' && hover.name === d.name;
+                if (on || mine) {
+                  stroke = '#1f1b33';
+                  width = 2.4;
+                }
+              }
+              const label =
+                level === 'STATE'
+                  ? `${its?.name} region (${d.name}): ${plural(map.regions[its?.name ?? '']?.pins ?? 0, 'society', 'societies')}. Show this region`
+                  : `${d.name}: ${data ? `${plural(data.pins, 'society', 'societies')}, ${m.name.toLowerCase()} ${m.show(data)}` : 'no society yet'}. ${inRegion ? 'Show this district' : `Show the ${its?.name} region`}`;
               return (
                 <path
                   key={d.name}
                   d={d.path}
                   className="g-tnmap-district"
-                  fill={data && values[i]! > 0 ? shade(values[i]! / top) : data ? '#d6cdf5' : EMPTY}
-                  stroke={on || mine ? '#3c2a87' : '#ffffff'}
-                  strokeWidth={on || mine ? 2.4 : 1}
+                  fill={fill}
+                  opacity={opacity}
+                  stroke={stroke}
+                  strokeWidth={width}
                   vectorEffect="non-scaling-stroke"
-                  opacity={zoomed && !mine ? 0.32 : 1}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${d.name}: ${data ? `${plural(data.pins, 'society', 'societies')}, ${m.name.toLowerCase()} ${m.show(data)}` : 'no society yet'}. Show this district`}
-                  onMouseEnter={() => setHover({ kind: 'district', name: d.name })}
-                  onFocus={() => setHover({ kind: 'district', name: d.name })}
+                  aria-label={label}
+                  onMouseEnter={() => setHover(level === 'STATE' || !inRegion ? { kind: 'region', name: its?.name ?? '' } : { kind: 'district', name: d.name })}
+                  onFocus={() => setHover(level === 'STATE' || !inRegion ? { kind: 'region', name: its?.name ?? '' } : { kind: 'district', name: d.name })}
                   onBlur={() => setHover(undefined)}
-                  onClick={() => choose({ district: d.name })}
-                  onKeyDown={keyed(() => choose({ district: d.name }))}
+                  onClick={() => clickDistrict(d.name)}
+                  onKeyDown={keyed(() => clickDistrict(d.name))}
                 />
               );
             })}
-            {zoomed ? (
+
+            {level === 'STATE'
+              ? REGION_SHAPES.map((r) => (
+                  <text key={r.name} x={r.centre[0] + (NUDGE[r.name]?.[0] ?? 0) * upp} y={r.centre[1] + (NUDGE[r.name]?.[1] ?? -14) * upp} textAnchor="middle" className="g-tnmap-region" style={{ fontSize: 17 * upp }}>
+                    {r.name}
+                  </text>
+                ))
+              : null}
+            {level === 'REGION' && region
+              ? region.districts.map((d) => (
+                  <text key={d.name} x={d.centre[0]} y={d.centre[1] + 22 * upp} textAnchor="middle" className="g-tnmap-label" style={{ fontSize: 12 * upp }}>
+                    {d.name}
+                  </text>
+                ))
+              : null}
+            {level !== 'STATE' ? (
               <text
-                x={districtShape(area.district)!.box.x + districtShape(area.district)!.box.w / 2}
-                y={districtShape(area.district)!.box.y - 10 * upp}
+                x={(area.district ? districtShape(area.district)!.box : region!.box).x + (area.district ? districtShape(area.district)!.box : region!.box).w / 2}
+                y={(area.district ? districtShape(area.district)!.box : region!.box).y - 12 * upp}
                 textAnchor="middle"
                 className="g-tnmap-title"
-                style={{ fontSize: 15 * upp }}
+                style={{ fontSize: 16 * upp, fill: region?.color }}
               >
-                {area.district}
+                {area.district ?? `${region?.name} region`}
               </text>
             ) : null}
-            {map.pins
-              .filter((p) => !zoomed || p.district === area.district)
-              .map((p) => {
-                const [x, y] = pinXY(p);
-                const chosen = picked?.key === p.key;
-                const on = hover?.kind === 'pin' && hover.key === p.key;
-                const r = (zoomed ? 11 : 6) * upp * (chosen || on ? 1.25 : 1);
-                return (
-                  <g
-                    key={p.key}
-                    className="g-tnmap-pin"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${p.short}, ${p.district}: ${plural(p.figures.members, 'member')}, ${formatPaise(p.figures.owed)} owed. Show this ${p.direct ? 'group' : 'society'}`}
-                    onMouseEnter={() => setHover({ kind: 'pin', key: p.key })}
-                    onFocus={() => setHover({ kind: 'pin', key: p.key })}
-                    onBlur={() => setHover(undefined)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      choose({ district: p.district, societyId: p.societyId });
-                    }}
-                    onKeyDown={keyed(() => choose({ district: p.district, societyId: p.societyId }))}
-                  >
-                    {chosen ? <circle cx={x} cy={y} r={r * 2} fill={p.direct ? DIRECT : SOCIETY} opacity={0.18} /> : null}
-                    <circle cx={x} cy={y} r={r} fill={p.direct ? DIRECT : SOCIETY} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-                    {zoomed ? (
-                      <text x={x + r + 6 * upp} y={y + 5 * upp} className="g-tnmap-label" style={{ fontSize: 14 * upp }}>
-                        {p.short}
-                      </text>
-                    ) : null}
-                  </g>
-                );
-              })}
+
+            {showPins.map((p) => {
+              const [x, y] = pinXY(p);
+              const chosen = picked?.key === p.key;
+              const on = hover?.kind === 'pin' && hover.key === p.key;
+              const r = (level === 'STATE' ? 5 : level === 'REGION' ? 7 : 11) * upp * (chosen || on ? 1.3 : 1);
+              return (
+                <g
+                  key={p.key}
+                  className="g-tnmap-pin"
+                  {...(pickable
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        'aria-label': `${p.short}, ${p.district}: ${plural(p.figures.members, 'member')}, ${formatPaise(p.figures.owed)} owed. Show this ${p.direct ? 'group' : 'society'}`,
+                        onMouseEnter: () => setHover({ kind: 'pin', key: p.key }),
+                        onFocus: () => setHover({ kind: 'pin', key: p.key }),
+                        onBlur: () => setHover(undefined),
+                        onClick: (e: React.MouseEvent) => {
+                          e.stopPropagation();
+                          choose({ region: regionOf(p.district), district: p.district, societyId: p.societyId });
+                        },
+                        onKeyDown: keyed(() => choose({ region: regionOf(p.district), district: p.district, societyId: p.societyId })),
+                      }
+                    : { 'aria-hidden': true, style: { pointerEvents: 'none' as const } })}
+                >
+                  {chosen ? <circle cx={x} cy={y} r={r * 2} fill={p.direct ? DIRECT : SOCIETY} opacity={0.2} /> : null}
+                  <circle cx={x} cy={y} r={r} fill={p.direct ? DIRECT : SOCIETY} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                  {level === 'DISTRICT' || level === 'SOCIETY' ? (
+                    <text x={x + r + 6 * upp} y={y + 5 * upp} className="g-tnmap-label" style={{ fontSize: 14 * upp }}>
+                      {p.short}
+                    </text>
+                  ) : null}
+                </g>
+              );
+            })}
           </svg>
 
-          {tipAt && (hovered || hoveredPin) ? (
+          {tipAt && (hoveredRegion || hoveredDistrict || hoveredPin) ? (
             <div className="g-tip g-tnmap-tip" style={{ left: Math.min(Math.max(tipAt[0], 110), size.w - 110), top: Math.max(tipAt[1] - 14, 10) }}>
-              {hovered ? (
+              {hoveredRegion ? (
                 <>
-                  <b className="t">{hovered.name}</b>
-                  {map.districts[hovered.name] ? (
-                    <Figures f={map.districts[hovered.name]!} pins={map.districts[hovered.name]!.pins} />
+                  <b className="t">
+                    <i className="g-tnmap-dot" style={{ background: hoveredRegion.color }} />
+                    {hoveredRegion.name} region
+                  </b>
+                  <span className="g-muted" style={{ display: 'block', marginBottom: 4, whiteSpace: 'normal', maxWidth: 240 }}>
+                    {hoveredRegion.districts.map((d) => d.name).join(', ')}
+                  </span>
+                  <Figures f={map.regions[hoveredRegion.name] ?? NOTHING} pins={map.regions[hoveredRegion.name]?.pins ?? 0} />
+                  <span className="hint">{region?.name === hoveredRegion.name ? 'Showing this region' : 'Click to zoom in'}</span>
+                </>
+              ) : hoveredDistrict ? (
+                <>
+                  <b className="t">{hoveredDistrict.name}</b>
+                  {map.districts[hoveredDistrict.name] ? (
+                    <Figures f={map.districts[hoveredDistrict.name]!} pins={map.districts[hoveredDistrict.name]!.pins} />
                   ) : (
                     <span className="g-muted" style={{ display: 'block' }}>No society here yet</span>
                   )}
-                  <span className="hint">{area.district === hovered.name ? 'Showing this district' : 'Click to zoom in'}</span>
+                  <span className="hint">{area.district === hoveredDistrict.name ? 'Showing this district' : 'Click to zoom in'}</span>
                 </>
               ) : hoveredPin ? (
                 <>
@@ -303,26 +416,39 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
           ) : null}
 
           <div className="g-tnmap-legend" aria-hidden>
-            <span>{metric === 'MEMBERS' ? 'Fewer' : 'Less'}</span>
-            <i style={{ background: `linear-gradient(90deg, ${shade(0)}, ${shade(1)})` }} />
-            <span>More</span>
+            {level === 'STATE' ? (
+              <span>Each colour is a region</span>
+            ) : (
+              <>
+                <span>{metric === 'MEMBERS' ? 'Fewer' : 'Less'}</span>
+                <i style={{ background: `linear-gradient(90deg, ${tint(region?.color ?? '#6d4ee0', 0)}, ${tint(region?.color ?? '#6d4ee0', 1)})` }} />
+                <span>More {m.name.toLowerCase()}</span>
+              </>
+            )}
             <span className="g-tnmap-key"><b style={{ background: SOCIETY }} />Society</span>
             <span className="g-tnmap-key"><b style={{ background: DIRECT }} />Federation members</span>
           </div>
         </div>
 
         <aside className="g-tnmap-side" aria-label="Picked on the map">
-          <span className="g-lbl">{picked ? (picked.direct ? 'Federation members' : 'Society') : area.district ? 'District' : 'State'}</span>
-          <h3 className="g-tnmap-name">{picked ? picked.name : area.district ?? 'Tamil Nadu'}</h3>
+          <span className="g-lbl">{level === 'SOCIETY' ? (picked!.direct ? 'Federation members' : 'Society') : level === 'DISTRICT' ? 'District' : level === 'REGION' ? 'Region' : 'State'}</span>
+          <h3 className="g-tnmap-name">{picked ? picked.name : area.district ?? (region ? `${region.name} region` : 'Tamil Nadu')}</h3>
+          {/* Each figure opens who and what is behind it, within what is picked on the map. */}
           <div className="g-tnmap-figs">
-            <Fig label="Members" value={String(here.members)} />
-            <Fig label="Borrowing" value={String(here.borrowers)} />
-            <Fig label="Owed" value={formatPaise(here.owed)} />
-            <Fig label="At risk" value={percent(here.owed > 0 ? here.atRisk / here.owed : 0, 1)} bad={here.atRisk > 0} />
+            <Fig label="Members" value={String(here.members)} query={{ kind: 'MEMBERS', label: `Members of ${placeName}` }} />
+            <Fig label="Borrowing" value={String(here.borrowers)} query={{ kind: 'MEMBERS', borrowing: true, label: `Borrowing in ${placeName}` }} />
+            <Fig label="Owed" value={formatPaise(here.owed)} query={{ kind: 'OWED', label: `Owed in ${placeName}` }} />
+            <Fig
+              label="At risk"
+              value={percent(here.owed > 0 ? here.atRisk / here.owed : 0, 1)}
+              bad={here.atRisk > 0}
+              query={{ kind: 'OWED', minDaysLate: graceDays + 1, label: `At risk in ${placeName}` }}
+            />
           </div>
 
           {picked ? (
             <dl className="g-tnmap-facts">
+              <div><dt>Region</dt><dd>{region?.name}</dd></div>
               <div><dt>District</dt><dd>{picked.district}</dd></div>
               {picked.direct ? (
                 <div><dt>Lends</dt><dd>From the federation’s own funds</dd></div>
@@ -336,37 +462,55 @@ export function TamilNaduMap({ map, area, onArea }: { map: RegionMap; area: Area
             </dl>
           ) : (
             <>
-              <span className="g-lbl" style={{ marginTop: 14 }}>{area.district ? `In ${area.district}` : `Districts, by ${m.name.toLowerCase()}`}</span>
+              <span className="g-lbl" style={{ marginTop: 14 }}>
+                {level === 'DISTRICT' ? `In ${area.district}` : level === 'REGION' ? `Districts, by ${m.name.toLowerCase()}` : `Regions, by ${m.name.toLowerCase()}`}
+              </span>
               <ul className="g-tnmap-list">
-                {area.district
+                {level === 'DISTRICT'
                   ? inDistrict.map((p) => (
                       <li key={p.key}>
-                        <button type="button" onClick={() => choose({ district: p.district, societyId: p.societyId })} onMouseEnter={() => setHover({ kind: 'pin', key: p.key })} onMouseLeave={() => setHover(undefined)}>
+                        <button type="button" onClick={() => choose({ region: region?.name, district: p.district, societyId: p.societyId })} onMouseEnter={() => setHover({ kind: 'pin', key: p.key })} onMouseLeave={() => setHover(undefined)}>
                           {p.direct ? <Landmark aria-hidden style={{ color: DIRECT }} /> : <Users aria-hidden style={{ color: SOCIETY }} />}
                           <span>{p.short}</span>
                           <b className="num">{m.show(p.figures)}</b>
                         </button>
                       </li>
                     ))
-                  : ranked.map(([name, f]) => (
-                      <li key={name}>
-                        <button type="button" onClick={() => choose({ district: name })} onMouseEnter={() => setHover({ kind: 'district', name })} onMouseLeave={() => setHover(undefined)}>
-                          <MapPin aria-hidden />
-                          <span>{name} <small>· {plural(f.pins, 'society', 'societies').replace(/^1 society$/, '1 society')}</small></span>
-                          <b className="num">{m.show(f)}</b>
-                        </button>
-                      </li>
-                    ))}
-                {area.district && inDistrict.length === 0 ? <li className="g-sub">No society in {area.district} yet.</li> : null}
+                  : level === 'REGION'
+                    ? regionDistricts.map((d) => {
+                        const f = map.districts[d.name];
+                        return (
+                          <li key={d.name}>
+                            <button type="button" onClick={() => choose({ region: region?.name, district: d.name })} onMouseEnter={() => setHover({ kind: 'district', name: d.name })} onMouseLeave={() => setHover(undefined)}>
+                              <i className="g-tnmap-dot" style={{ background: tint(region!.color, f ? m.of(f) / regionTop : 0) }} aria-hidden />
+                              <span>{d.name} <small>· {f ? plural(f.pins, 'society', 'societies') : 'no society yet'}</small></span>
+                              <b className="num">{f ? m.show(f) : '–'}</b>
+                            </button>
+                          </li>
+                        );
+                      })
+                    : rankedRegions.map((r) => {
+                        const f = map.regions[r.name];
+                        return (
+                          <li key={r.name}>
+                            <button type="button" onClick={() => choose({ region: r.name })} onMouseEnter={() => setHover({ kind: 'region', name: r.name })} onMouseLeave={() => setHover(undefined)}>
+                              <i className="g-tnmap-dot" style={{ background: r.color }} aria-hidden />
+                              <span>{r.name} region <small>· {f ? plural(f.pins, 'society', 'societies') : 'no society yet'}</small></span>
+                              <b className="num">{f ? m.show(f) : '–'}</b>
+                            </button>
+                          </li>
+                        );
+                      })}
+                {level === 'DISTRICT' && inDistrict.length === 0 ? <li className="g-sub">No society in {area.district} yet.</li> : null}
               </ul>
             </>
           )}
-          {zoomed || area.societyId ? (
+          {level !== 'STATE' ? (
             <button type="button" className="g-btn sm g-tnmap-back" onClick={back}>
-              {area.societyId ? `Back to ${area.district ?? 'Tamil Nadu'}` : 'Back to Tamil Nadu'}
+              {level === 'SOCIETY' ? `Back to ${area.district}` : level === 'DISTRICT' ? `Back to ${region?.name} region` : 'Back to Tamil Nadu'}
             </button>
           ) : (
-            <p className="g-sub g-tnmap-hint">Touch a district to zoom in. The whole dashboard follows the map.</p>
+            <p className="g-sub g-tnmap-hint">Touch a region to zoom in, then a district, then a society. The whole dashboard follows the map.</p>
           )}
         </aside>
       </div>
@@ -388,11 +532,11 @@ function Figures({ f, pins }: { f: PlaceFigures; pins?: number }) {
   );
 }
 
-function Fig({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
+function Fig({ label, value, bad, query }: { label: string; value: string; bad?: boolean; query: DrillQuery }) {
   return (
-    <div className="g-tnmap-fig">
+    <DrillTarget className="g-tnmap-fig" label={`${label}: ${value}`} query={query}>
       <span>{label}</span>
       <b className={`num${bad ? ' g-neg' : ''}`}>{value}</b>
-    </div>
+    </DrillTarget>
   );
 }
