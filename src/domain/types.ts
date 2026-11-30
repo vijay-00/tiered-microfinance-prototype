@@ -388,6 +388,23 @@ export const userSchema = z.object({
 });
 export type User = z.infer<typeof userSchema>;
 
+/** A document on file. Only its name and size: a demo keeps no file contents. */
+export const attachedDocumentSchema = z.object({
+  label: z.string().min(1),
+  fileName: z.string().min(1),
+  size: z.number().int().nonnegative(),
+});
+export type AttachedDocument = z.infer<typeof attachedDocumentSchema>;
+
+/**
+ * What someone attaches once, when they ask to join. The society keeps them
+ * on file, so a member is never asked for them again.
+ */
+export const KYC_DOCUMENTS = ['Aadhaar card', 'PAN card', 'Ration card', 'Bank passbook', 'Income proof', 'Passport photo'] as const;
+
+/** What a member attaches to each loan application. The rest is on file from joining. */
+export const LOAN_DOCUMENTS = ['Pay slip'] as const;
+
 export const memberSchema = z.object({
   id: idSchema,
   societyId: idSchema,
@@ -401,6 +418,11 @@ export const memberSchema = z.object({
   /** Mock appraisal score, 300 to 900. */
   internalScore: z.number().int().min(300).max(900),
   status: z.enum(['ACTIVE', 'DORMANT', 'EXITED']),
+  /**
+   * The documents they attached on asking to join. Members on the
+   * register from before have none here: theirs were checked in person.
+   */
+  documents: z.array(attachedDocumentSchema).optional(),
 });
 export type Member = z.infer<typeof memberSchema>;
 
@@ -409,7 +431,8 @@ export const PHONE_PATTERN = /^\+91 \d{5} \d{5}$/;
 
 /**
  * Someone asking to join a society, or the federation directly. They give
- * only their name and phone number; the head of the society (its secretary,
+ * their name and phone number and attach their joining documents;
+ * the head of the society (its secretary,
  * or for the federation the apex officer) admits them, completing the
  * register, or turns them down with a reason.
  */
@@ -428,16 +451,10 @@ export const joinRequestSchema = z.object({
   reason: z.string().optional(),
   /** The member they became, once admitted. */
   memberId: idSchema.optional(),
+  /** Their joining documents, kept with the member once admitted. */
+  documents: z.array(attachedDocumentSchema).optional(),
 });
 export type JoinRequest = z.infer<typeof joinRequestSchema>;
-
-/** A document on file. Only its name and size: a demo keeps no file contents. */
-export const attachedDocumentSchema = z.object({
-  label: z.string().min(1),
-  fileName: z.string().min(1),
-  size: z.number().int().nonnegative(),
-});
-export type AttachedDocument = z.infer<typeof attachedDocumentSchema>;
 
 export const fieldVisitSchema = z.object({
   officerId: idSchema,

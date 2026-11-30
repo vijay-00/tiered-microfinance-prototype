@@ -1,10 +1,10 @@
-import type { ID, ISODate, JoinRequest } from './types';
+import type { AttachedDocument, ID, ISODate, JoinRequest } from './types';
 import { isFederationBook } from './types';
 import type { WorldState } from './world';
 
 /**
- * Joining, as read models. Someone asks to join with their name and phone
- * number; the head of the society (its secretary, or for the federation's own
+ * Joining, as read models. Someone asks to join with their name, phone
+ * number and documents; the head of the society (its secretary, or for the federation's own
  * direct members the apex officer) admits them or turns them down. Until
  * then their login shows where the request stands, and nothing more: they
  * are not a member, so they cannot apply for a loan.
@@ -15,13 +15,15 @@ export interface JoinRow {
   readonly name: string;
   readonly phone: string;
   readonly requestedOn: ISODate;
+  /** Their joining documents, as they attached them. */
+  readonly documents: readonly AttachedDocument[];
 }
 
 /** The requests waiting for this book's head, oldest first. */
 export function joinQueue(state: WorldState, societyId: ID): JoinRow[] {
   return state.joinRequests
     .filter((r) => r.societyId === societyId && r.status === 'PENDING')
-    .map(({ id, name, phone, requestedOn }) => ({ id, name, phone, requestedOn }))
+    .map(({ id, name, phone, requestedOn, documents }) => ({ id, name, phone, requestedOn, documents: documents ?? [] }))
     .sort((a, b) => a.requestedOn.localeCompare(b.requestedOn));
 }
 

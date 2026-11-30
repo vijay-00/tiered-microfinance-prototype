@@ -7,15 +7,13 @@ import { Field, Input, NativeSelect } from '@/components/ui/form';
 import { formatBps, formatPaise, parseRupees } from '@/domain/money';
 import { formatTenure, maxTenureMonths, needsFieldVisit, tenureChoices } from '@/domain/machines';
 import { quoteLoan } from '@/domain/origination';
-import { isFederationBook, loanTypes, type AttachedDocument, type LoanPurpose } from '@/domain/types';
+import { isFederationBook, LOAN_DOCUMENTS, loanTypes, type AttachedDocument, type LoanPurpose } from '@/domain/types';
 import { Money, PageHead } from '@/features/apex/glass';
 import { PURPOSE_LABEL } from '@/lib/labels';
 import { useQuery } from '@/lib/useQuery';
 import { useAppStore, useRepositories } from '@/store/context';
 import { selectCurrentUser } from '@/store/selectors';
 
-/** What a member attaches when applying. Mock files: only the name and size are kept. */
-const REQUIRED_DOCUMENTS = ['Aadhaar card', 'PAN card', 'Bank passbook', 'Income proof', 'Passport photo'];
 
 /**
  * A member applies for themselves. The instalment is worked out as they type,
@@ -66,7 +64,8 @@ function ApplyForm() {
         ? `Between ${formatPaise(policy.minTicket)} and ${formatPaise(policy.maxTicket)}.`
         : undefined;
   const quote = amount !== undefined && !amountError ? quoteLoan(amount, tenure, policy.retailRateBps, clock) : undefined;
-  const documentsMissing = documents.length < REQUIRED_DOCUMENTS.length;
+  // The joining documents are on file: each loan needs only a pay slip.
+  const documentsMissing = LOAN_DOCUMENTS.some((label) => !documents.some((d) => d.label === label));
   const visitNeeded = needsFieldVisit(purpose, policy);
   const longest = maxTenureMonths(purpose);
 
@@ -171,10 +170,10 @@ function ApplyForm() {
               </div>
               <div className="g-field">
                 <span className="g-lbl">Documents</span>
-                <DocumentSlots slots={REQUIRED_DOCUMENTS} value={documents} onChange={setDocuments} invalid={touched && documentsMissing} />
+                <DocumentSlots slots={LOAN_DOCUMENTS} value={documents} onChange={setDocuments} invalid={touched && documentsMissing} />
                 {touched && documentsMissing ? (
                   <p role="alert" className="g-error m-0">
-                    Attach every document to send the application.
+                    Attach your latest pay slip to send the application.
                   </p>
                 ) : null}
               </div>

@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { Breadcrumb } from '@/components/Breadcrumb';
+import { KycOnFile } from '@/components/Documents';
 import { Facts } from '@/components/Facts';
 import { LoadingTiles } from '@/components/LoadingTiles';
 import { PageHeader } from '@/components/PageHeader';
@@ -76,6 +77,15 @@ export function MemberProfilePage() {
           { label: 'Can still borrow', value: <MoneyText paise={data.headroom} /> },
         ]}
       />
+
+      <Card className="mb-5" role="region" aria-label="Documents on file">
+        <CardHeader>
+          <CardTitle>Documents on file</CardTitle>
+        </CardHeader>
+        <div className="px-4 pb-4">
+          <KycOnFile documents={member.documents} joinedOn={member.joinedOn} />
+        </div>
+      </Card>
 
       <Card>
         <CardHeader>

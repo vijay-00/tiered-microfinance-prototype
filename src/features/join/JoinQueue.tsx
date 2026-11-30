@@ -1,5 +1,6 @@
 import { Check, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
+import { DocumentList } from '@/components/Documents';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
@@ -57,6 +58,7 @@ export function JoinQueue({ societyId, direct }: { societyId: string; direct: bo
                 <TH>Name</TH>
                 <TH>Mobile number</TH>
                 <TH>Asked on</TH>
+                <TH>Documents</TH>
                 {canDecide ? <TH className="text-right">Decide</TH> : null}
               </tr>
             </THead>
@@ -66,6 +68,9 @@ export function JoinQueue({ societyId, direct }: { societyId: string; direct: bo
                   <TD className="font-medium">{row.name}</TD>
                   <TD className="num">{row.phone}</TD>
                   <TD>{formatDate(row.requestedOn)}</TD>
+                  <TD className="text-sm text-muted-foreground">
+                    {row.documents.length > 0 ? `${row.documents.length} attached` : 'None attached'}
+                  </TD>
                   {canDecide ? (
                     <TD className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">
@@ -136,7 +141,7 @@ function AdmitDialog({ row, direct, onClose }: { row: JoinRow; direct: boolean; 
       <DialogContent className="max-w-lg">
         <DialogTitle>Approve {row.name}</DialogTitle>
         <DialogDescription>
-          {row.phone}. Complete the register: they gave only their name and number. They get their membership number
+          {row.phone}. Check their papers and complete the register. They get their membership number
           {direct ? ' as a direct member of the federation' : ''} and can apply for a loan.
         </DialogDescription>
         <form
@@ -147,6 +152,10 @@ function AdmitDialog({ row, direct, onClose }: { row: JoinRow; direct: boolean; 
             void confirm();
           }}
         >
+          <div role="group" aria-label="Their documents" className="space-y-2">
+            <span className="text-sm font-medium">Their documents</span>
+            <DocumentList documents={row.documents} empty="They attached no documents: check them in person." />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Village or town" error={touched ? villageError : undefined}>
               {({ id, describedBy, invalid }) => (

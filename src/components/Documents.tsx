@@ -1,6 +1,7 @@
 import { Check, FileText, Paperclip, X } from 'lucide-react';
 import type { ChangeEvent } from 'react';
-import type { AttachedDocument } from '@/domain/types';
+import { KYC_DOCUMENTS, type AttachedDocument } from '@/domain/types';
+import { formatDate } from '@/lib/format';
 
 /**
  * Documents on an application. Mock by design: picking a file records its name
@@ -116,6 +117,29 @@ export function DocumentAdder(props: { value: readonly AttachedDocument[]; onCha
           Add a sample photo
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A member's joining documents, on file since they joined: the files they
+ * attached, or for a member on the register from before, checked in person.
+ */
+export function KycOnFile({ documents, joinedOn }: { documents: readonly AttachedDocument[] | undefined; joinedOn: string }) {
+  if (documents && documents.length > 0) return <DocumentList documents={documents} />;
+  return (
+    <div className="g-docs">
+      {KYC_DOCUMENTS.map((label) => (
+        <div key={label} className="g-doc on">
+          <span className="g-doc-icon" aria-hidden>
+            <Check />
+          </span>
+          <span className="g-doc-name">
+            <b>{label}</b>
+            <small>Checked in person when they joined, {formatDate(joinedOn)}</small>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

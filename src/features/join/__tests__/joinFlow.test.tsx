@@ -32,9 +32,11 @@ async function askToJoin(user: Ui, name: string, phone: string, where: RegExp) {
   await user.click(within(form).getByRole('button', { name: 'Ask to join' }));
   expect(within(form).getByText('Enter your name.')).toBeInTheDocument();
   expect(within(form).getByText('Enter your 10-digit mobile number.')).toBeInTheDocument();
+  expect(within(form).getByText('Attach all six documents.')).toBeInTheDocument();
   await user.type(within(form).getByLabelText('Your name'), name);
   await user.type(within(form).getByLabelText('Mobile number'), phone);
   await user.click(within(form).getByRole('radio', { name: where }));
+  await user.click(within(form).getByRole('button', { name: 'Use sample files' }));
   await user.click(within(form).getByRole('button', { name: 'Ask to join' }));
 }
 
@@ -64,7 +66,9 @@ describe('a new member joins', () => {
     const queue = await screen.findByRole('region', { name: 'Waiting to join' });
     expect(queue).toHaveTextContent('+91 98421 36570');
     await user.click(within(queue).getByRole('button', { name: 'Approve Murugan Arumugam' }));
+    expect(queue).toHaveTextContent('6 attached');
     const admit = await screen.findByRole('dialog', { name: 'Approve Murugan Arumugam' });
+    expect(within(admit).getByRole('group', { name: 'Their documents' })).toHaveTextContent(/Aadhaar card.*PAN card.*Ration card.*Bank passbook.*Income proof.*Passport photo/);
     await user.click(within(admit).getByRole('button', { name: 'Approve as a member' }));
     expect(within(admit).getByText('Enter the village or town they live in.')).toBeInTheDocument();
     await user.type(within(admit).getByLabelText('Village or town'), 'Alanganallur');
@@ -81,6 +85,11 @@ describe('a new member joins', () => {
     expect(await screen.findByRole('dialog', { name: 'Welcome to Annapoorani Credit Society' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Apply for a loan' }));
     expect(await screen.findByLabelText('Lender: Annapoorani Credit Society')).toBeInTheDocument();
+    // The joining documents are on file: the loan asks only for a pay slip.
+    const papers = screen.getByRole('group', { name: 'Documents' });
+    expect(within(papers).getByText('Pay slip')).toBeInTheDocument();
+    expect(within(papers).queryByText('Aadhaar card')).not.toBeInTheDocument();
+    expect(within(papers).queryByText('Bank passbook')).not.toBeInTheDocument();
   });
 
   it('asks to join the federation directly, and the apex officer turns it down with a reason', async () => {

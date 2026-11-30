@@ -269,6 +269,8 @@ export const worldEventSchema = z.discriminatedUnion('type', [
     societyId: idSchema,
     name: z.string().trim().min(1),
     phone: z.string().regex(PHONE_PATTERN),
+    /** Aadhaar, PAN, ration card and the rest: given once, kept for every loan after. */
+    documents: z.array(attachedDocumentSchema).optional(),
   }),
   z.object({
     type: z.literal('MEMBER_ADMITTED'),
@@ -1413,7 +1415,16 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
         ...state,
         joinRequests: [
           ...state.joinRequests,
-          { id: event.requestId, societyId: society.id, userId: event.userId, name, phone: event.phone, requestedOn: event.on, status: 'PENDING' },
+          {
+            id: event.requestId,
+            societyId: society.id,
+            userId: event.userId,
+            name,
+            phone: event.phone,
+            requestedOn: event.on,
+            status: 'PENDING',
+            ...(event.documents ? { documents: event.documents } : {}),
+          },
         ],
         users: [
           ...state.users,
@@ -1452,6 +1463,8 @@ function reduce(state: WorldState, event: WorldEvent): WorldState {
         // A new member has no track record yet: the middle of the range.
         internalScore: NEW_MEMBER_SCORE,
         status: 'ACTIVE',
+        // On file from here on: no loan asks for them again.
+        ...(request.documents ? { documents: request.documents } : {}),
       };
       return {
         ...state,

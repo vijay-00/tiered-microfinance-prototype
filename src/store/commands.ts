@@ -449,6 +449,8 @@ export interface JoinInput {
   phone: string;
   /** A society, or the federation's own book of direct members. */
   societyId: ID;
+  /** Aadhaar, PAN, ration card, bank passbook, income proof and photo. */
+  documents: AttachedDocument[];
 }
 
 /** Someone asks to join: a request for the head, and a login of their own to follow it. */

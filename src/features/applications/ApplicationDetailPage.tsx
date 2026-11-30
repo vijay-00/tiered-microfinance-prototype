@@ -21,7 +21,7 @@ import {
 } from '@/domain/origination';
 import { needsFieldVisit } from '@/domain/machines';
 import { can, canOnFederationBook } from '@/domain/permissions';
-import { DocumentList } from '@/components/Documents';
+import { DocumentList, KycOnFile } from '@/components/Documents';
 import { Pill } from '@/features/apex/glass';
 import { VisitSummary } from '@/features/visits/VisitSummary';
 import type { User } from '@/domain/types';
@@ -112,7 +112,10 @@ export function ApplicationDetailPage() {
               </Pill>
             ) : null}
           </div>
+          <span className="g-lbl">With this application</span>
           <DocumentList documents={application.documents ?? []} empty="None attached: taken in person." />
+          <span className="g-lbl mt-2">On file since joining</span>
+          <KycOnFile documents={member.documents} joinedOn={member.joinedOn} />
         </section>
         <div className="g-s6">
           {application.fieldVisit ? (

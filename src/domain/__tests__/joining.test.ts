@@ -6,8 +6,9 @@ import { noticesFor } from '../views';
 import { applyEvent, createWorld, replay, WorldError, type WorldState } from '../world';
 
 /**
- * Someone asks to join with a name and a phone number. The head of the
- * society admits them, completing the register, or turns them down. Only an
+ * Someone asks to join with a name, a phone number and their documents
+ * (Aadhaar, PAN, ration card, passbook, income proof, photo). The head of the society admits them, completing the
+ * register and keeping the papers on file, or turns them down. Only an
  * admitted member may apply for a loan.
  */
 
@@ -18,7 +19,8 @@ const seedWorld = (): WorldState => {
 
 const SECRETARY = 'usr_secretary';
 const OTHER_SECRETARY = 'usr_secretary_2';
-const ASK = { name: 'Murugan Arumugam', phone: '+91 98421 36570', societyId: 'soc_1' };
+const KYC = ['Aadhaar card', 'PAN card', 'Ration card', 'Bank passbook', 'Income proof', 'Passport photo'].map((label) => ({ label, fileName: `${label}.pdf`, size: 200_000 }));
+const ASK = { name: 'Murugan Arumugam', phone: '+91 98421 36570', societyId: 'soc_1', documents: KYC };
 const REGISTER = { village: 'Alanganallur', occupation: 'Vegetable vendor', shareCapital: 100_000 };
 
 function asked(world = seedWorld()) {
@@ -32,7 +34,7 @@ describe('joining a society', () => {
     const login = world.users.find((u) => u.id === userId)!;
     expect(login).toMatchObject({ role: 'MEMBER', societyId: 'soc_1', joinRequestId: requestId, name: 'Murugan Arumugam' });
     expect(login.memberId).toBeUndefined();
-    expect(joinQueue(world, 'soc_1')).toEqual([{ id: requestId, name: 'Murugan Arumugam', phone: '+91 98421 36570', requestedOn: world.clock }]);
+    expect(joinQueue(world, 'soc_1')).toEqual([{ id: requestId, name: 'Murugan Arumugam', phone: '+91 98421 36570', requestedOn: world.clock, documents: KYC }]);
     expect(joinStatus(world, userId)).toMatchObject({ head: 'the Society Secretary', joining: 'Annapoorani Credit Society', direct: false });
     // The society's head hears of it; nobody else does.
     expect(noticesFor(world, SECRETARY).map((n) => n.kind)).toContain('JOIN_REQUEST');
@@ -47,6 +49,8 @@ describe('joining a society', () => {
     expect(member).toMatchObject({ name: 'Murugan Arumugam', phone: '+91 98421 36570', village: 'Alanganallur', status: 'ACTIVE', joinedOn: after.clock });
     expect(membershipNo).toMatch(/^ANN-M-\d{4}$/);
     expect(after.members.filter((m) => m.membershipNo === membershipNo)).toHaveLength(1);
+    // On file with the member, so no loan asks for them again.
+    expect(member.documents).toEqual(KYC);
     expect(after.users.find((u) => u.id === userId)!.memberId).toBe(memberId);
     expect(joinQueue(after, 'soc_1')).toEqual([]);
     expect(noticesFor(after, userId).map((n) => n.kind)).toContain('JOIN_ADMITTED');

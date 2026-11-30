@@ -57,13 +57,13 @@ describe('the demo, every rung of the ladder', () => {
     expect(screen.getByText('A field officer visits you for this loan.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('How much do you need? (₹)'), '150000');
     await user.click(screen.getByRole('button', { name: 'Send application' }));
-    expect(await screen.findByText('Attach every document to send the application.')).toBeInTheDocument();
+    expect(await screen.findByText('Attach your latest pay slip to send the application.')).toBeInTheDocument();
     expect(world().applications).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Use sample files' }));
     await user.click(screen.getByRole('button', { name: 'Send application' }));
     expect(await screen.findByRole('region', { name: 'Your application' })).toHaveTextContent('From the federation');
     expect(world().applications[0]).toMatchObject({ societyId: 'soc_fed', memberId: 'mem_fed_001', selfApplied: true });
-    expect(world().applications[0]!.documents).toHaveLength(5);
+    expect(world().applications[0]!.documents!.map((d) => d.label)).toEqual(['Pay slip']);
 
     // The society hears nothing: the federation member is not the society's.
     await viewAs(user, 'Society Secretary');
@@ -106,7 +106,8 @@ describe('the demo, every rung of the ladder', () => {
     const visited = await screen.findByRole('dialog', { name: 'Field visit done' });
     await user.click(within(visited).getByRole('button', { name: 'Open the proposal' }));
     expect(await screen.findByRole('region', { name: 'Field visit' })).toHaveTextContent('House plot as stated');
-    expect(screen.getByRole('region', { name: 'Documents' })).toHaveTextContent('Aadhaar card');
+    // The pay slip with the application; the rest on file since she joined.
+    expect(screen.getByRole('region', { name: 'Documents' })).toHaveTextContent(/Pay slip.*On file since joining.*Aadhaar card.*PAN card.*Ration card.*Bank passbook.*Income proof.*Passport photo/);
     await user.type(await screen.findByLabelText('Monthly income (₹)'), '80000');
     await user.click(screen.getByRole('button', { name: 'Record appraisal' }));
     const decision = await screen.findByRole('region', { name: 'Decision' });

@@ -1,6 +1,6 @@
 import { compareISO } from '@/domain/dates';
 import { directPayoutPlan, disbursementPlan } from '@/domain/origination';
-import type { AttachedDocument, ID, ISODate } from '@/domain/types';
+import { KYC_DOCUMENTS, LOAN_DOCUMENTS, type AttachedDocument, type ID, type ISODate } from '@/domain/types';
 import type { Notice } from '@/domain/views';
 import { nextRemittanceDate, positionOf, remittanceDueFor, type WorldEvent, type WorldState } from '@/domain/world';
 import { demoLocation } from '@/lib/geo';
@@ -146,11 +146,12 @@ const SECRETARY = 'usr_secretary';
 const FIELD_OFFICER = 'usr_officer';
 const APEX = 'usr_apex';
 
-const DOCUMENTS: AttachedDocument[] = ['Aadhaar card', 'PAN card', 'Bank passbook', 'Income proof', 'Passport photo'].map((label) => ({
-  label,
-  fileName: `${label.toLowerCase().replace(/ /g, '-')}.pdf`,
-  size: 240_000,
-}));
+const asFiles = (labels: readonly string[]): AttachedDocument[] =>
+  labels.map((label) => ({ label, fileName: `${label.toLowerCase().replace(/ /g, '-')}.pdf`, size: 240_000 }));
+/** A member's pay slip, with each application: the rest is on file from joining. */
+const DOCUMENTS = asFiles(LOAN_DOCUMENTS);
+/** Aadhaar, PAN, ration card, passbook, income proof and photo, once, on asking to join. */
+const KYC = asFiles(KYC_DOCUMENTS);
 
 function dispatch(store: AppStore, events: WorldEvent[]): void {
   const result = store.getState().dispatchMany(events, { quiet: true });
@@ -204,7 +205,7 @@ function appraiseAndApprove(store: AppStore, applicationId: ID, by: ID, monthlyI
 
 /** Someone new asks to join, with a name and a phone number, and is logged in as themselves. */
 function askToJoin(store: AppStore, input: { name: string; phone: string; societyId: ID }): { requestId: ID; userId: ID } {
-  const { event, requestId, userId } = joinRequestEvent(world(store), input);
+  const { event, requestId, userId } = joinRequestEvent(world(store), { ...input, documents: KYC });
   dispatch(store, [event]);
   store.getState().switchUser(userId);
   return { requestId, userId };
@@ -243,10 +244,10 @@ export const TOUR: readonly TourScene[] = [
     rung: 'MEMBER',
     direction: 'up',
     title: 'A new member asks to join',
-    spot: { find: region('Join form'), say: 'Murugan gives just his name and mobile number, and picks Annapoorani Credit Society' },
+    spot: { find: region('Join form'), say: 'Murugan gives his name and mobile number, attaches his documents, and picks Annapoorani Credit Society' },
     spotAfter: { find: region('Your request to join'), say: 'Sent. He is logged in at once, and sees that the Society Secretary has his request' },
     caption:
-      'Murugan Arumugam wants to join Annapoorani Credit Society. On the sign-up screen he gives only his name and mobile number and picks the society. He gets a login straight away, so he can follow his request.',
+      'Murugan Arumugam wants to join Annapoorani Credit Society. On the sign-up screen he gives his name and mobile number, attaches his Aadhaar, PAN, ration card, bank passbook, income proof and photo, and picks the society. He gives these once: the society keeps them for every loan after. He gets a login straight away, so he can follow his request.',
     path: () => '/join',
     doing: 'Murugan asks to join the society',
     act: (store) => {
@@ -266,7 +267,7 @@ export const TOUR: readonly TourScene[] = [
     spot: { find: region('Waiting to join'), say: 'Society Secretary Meenakshi checks who Murugan is, then approves him' },
     spotAfter: { find: firstRow('Members of the society'), say: 'Murugan is on the register with his membership number. He can now apply for a loan, like every member' },
     caption:
-      'Society Secretary Meenakshi Sundaram, the head of the society, sees Murugan’s request on the Members screen. She completes the register with his village and occupation and approves him. He gets his membership number, and the rest works as for every member.',
+      'Society Secretary Meenakshi Sundaram, the head of the society, sees Murugan’s request on the Members screen. She checks his documents, completes the register with his village and occupation, and approves him. He gets his membership number, and the rest works as for every member.',
     userId: SECRETARY,
     path: () => '/members',
     doing: 'Society Secretary Meenakshi approves Murugan',
@@ -278,10 +279,10 @@ export const TOUR: readonly TourScene[] = [
     rung: 'MEMBER',
     direction: 'up',
     title: 'A society member applies',
-    spot: { find: region('Application form'), say: 'Society member Veerappan fills in the amount and loan type, sees his instalment, and attaches his five documents' },
+    spot: { find: region('Application form'), say: 'Society member Veerappan fills in the amount and loan type, sees his instalment, and attaches his pay slip' },
     spotAfter: { find: region('Your application'), say: 'Sent to his society. He can follow every step from here, from the visit to the payout' },
     caption:
-      'This is Society member Veerappan Pandian, of Annapoorani Credit Society, on his own phone. He asks for ₹3,00,000 to repair his house over 5 years. As he types, the app shows his monthly instalment. He attaches his Aadhaar, PAN, passbook, income proof and photo, and sends it to his society.',
+      'This is Society member Veerappan Pandian, of Annapoorani Credit Society, on his own phone. He asks for ₹3,00,000 to repair his house over 5 years. As he types, the app shows his monthly instalment. His other documents are on file from when he joined, so he attaches only his latest pay slip, and sends it to his society.',
     userId: SOCIETY_MEMBER.userId,
     path: () => '/me/apply',
     doing: 'Society member Veerappan sends his application',
@@ -506,10 +507,10 @@ export const TOUR: readonly TourScene[] = [
     rung: 'MEMBER',
     direction: 'up',
     title: 'A new member asks to join the federation',
-    spot: { find: region('Join form'), say: 'Lakshmi gives her name and mobile number, and picks the federation itself' },
+    spot: { find: region('Join form'), say: 'Lakshmi gives her name and mobile number, attaches her documents, and picks the federation itself' },
     spotAfter: { find: region('Your request to join'), say: 'Sent to the federation. The Apex Officer decides, as a society’s secretary would' },
     caption:
-      'Lakshmi Ramasamy wants to borrow from the federation directly, with no society in between. On the same sign-up screen she gives her name and mobile number and picks the federation.',
+      'Lakshmi Ramasamy wants to borrow from the federation directly, with no society in between. On the same sign-up screen she gives her name and mobile number, attaches her Aadhaar, PAN, ration card, bank passbook, income proof and photo, and picks the federation.',
     path: () => '/join',
     doing: 'Lakshmi asks to join the federation',
     act: (store) => {
