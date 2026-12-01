@@ -68,24 +68,22 @@ export function SocietyDashboardPage() {
  */
 function Books({ data, societyId }: { data: SocietyDashboard; societyId: string }) {
   const { books, summary, collections } = data;
-  const balances = [
-    { label: 'Loans outstanding', figure: books.loansOutstanding, tone: 'purple', icon: <HandCoins aria-hidden /> },
-    { label: 'Owed to the federation', figure: books.federationPayable, tone: 'blue', icon: <Landmark aria-hidden /> },
-  ];
+  const balance = (t: { label: string; figure: SocietyDashboard['books']['loansOutstanding']; tone: string; icon: React.ReactNode }) => (
+    <Link key={t.label} to={traceHref(t.figure.trace)} className={`g-tile ${t.tone}`} title="The journal lines behind this balance">
+      <span className="g-tile-icon">{t.icon}</span>
+      <div className="g-tile-text">
+        <p>{t.label}</p>
+        <p className="num">{formatPaise(t.figure.value)}</p>
+      </div>
+    </Link>
+  );
   const month = collections ? monthLabel(collections.from) : 'this month';
   const collected = collections?.received.value ?? 0;
   const late = summary.overdue;
+  // In the federation dashboard's order and colours: blue, then green, then purple; then what is overdue.
   return (
     <div className="g-tiles g-s12">
-      {balances.map((t) => (
-        <Link key={t.label} to={traceHref(t.figure.trace)} className={`g-tile ${t.tone}`} title="The journal lines behind this balance">
-          <span className="g-tile-icon">{t.icon}</span>
-          <div className="g-tile-text">
-            <p>{t.label}</p>
-            <p className="num">{formatPaise(t.figure.value)}</p>
-          </div>
-        </Link>
-      ))}
+      {balance({ label: 'Owed to the federation', figure: books.federationPayable, tone: 'blue', icon: <Landmark aria-hidden /> })}
       <DrillTarget
         className="g-tile green"
         label={`Collected, ${month}: ${formatPaise(collected)}`}
@@ -104,6 +102,7 @@ function Books({ data, societyId }: { data: SocietyDashboard; societyId: string 
           <p className="num">{formatPaise(collected)}</p>
         </div>
       </DrillTarget>
+      {balance({ label: 'Loans outstanding', figure: books.loansOutstanding, tone: 'purple', icon: <HandCoins aria-hidden /> })}
       <DrillTarget
         className="g-tile coral"
         label={`Overdue now: ${formatPaise(late.amount)} on ${plural(late.count, 'loan')}`}
