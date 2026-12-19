@@ -569,11 +569,11 @@ button.g-drillable.g-gauge:hover { background: rgba(109, 78, 224, 0.06); }
 .g-agebar button { height: 100%; border: 0; padding: 0; }
 .g-agebar .g-agebar-empty { width: 100%; background: transparent; }
 .g-agebar .g-agebar-empty.on { background: #e4defa; }
-.g-agekey { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 2px 10px; margin-top: 12px; }
+.g-agekey { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 2px 24px; margin-top: 12px; }
 .g-agekey button { display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin: 0 -8px; border-radius: 10px; font-size: 15px; }
 .g-agekey button i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.g-agekey button span { color: var(--g-muted); }
-.g-agekey button b { margin-left: auto; font-weight: 800; }
+.g-agekey button span { color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-agekey button b { margin-left: auto; font-weight: 800; flex: none; }
 .g-agekey button:hover, .g-agekey button.on { background: rgba(109, 78, 224, 0.07); }
 /* Total EMI collected, with its principal and interest shares. */
 .g-emi { padding: 18px 22px; }
@@ -759,8 +759,7 @@ button.g-pick { background: none; border: 0; padding: 0; font: inherit; color: i
 .g-tnmap-dot { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; flex: none; }
 .g-tnmap-here { font-weight: 800; color: var(--g-ink); padding: 4px 8px; }
 /* From application to payout, as rings: one a step, the share paid out in the middle. */
-.g-rings { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 18px; align-items: center; margin-top: 10px; }
-@media (max-width: 640px) { .g-rings { grid-template-columns: minmax(0, 1fr); } }
+.g-rings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px 18px; align-items: center; margin-top: 10px; }
 .g-rings-svg { width: 100%; max-width: 200px; display: block; margin: 0 auto; overflow: visible; }
 .g-rings-svg .g-pick { outline: none; }
 .g-rings-mid { font-family: 'Nunito', 'Nunito Sans', system-ui, sans-serif; font-size: 24px; font-weight: 800; fill: var(--g-ink); }
@@ -769,6 +768,7 @@ button.g-pick { background: none; border: 0; padding: 0; font: inherit; color: i
 .g-rings-key button { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 52px; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 15px; text-align: left; }
 .g-rings-key button:hover, .g-rings-key button.on { background: rgba(109, 78, 224, 0.07); }
 .g-rings-key i { width: 12px; height: 12px; border-radius: 4px; }
+.g-rings-key span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-rings-key b { font-weight: 800; }
 .g-rings-key em { font-style: normal; color: var(--g-muted); text-align: right; }
 .g-tnmap-region { font-family: 'Nunito', 'Nunito Sans', system-ui, sans-serif; font-weight: 900; fill: #1f1b33; letter-spacing: 0.01em; paint-order: stroke; stroke: rgba(255, 255, 255, 0.92); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
